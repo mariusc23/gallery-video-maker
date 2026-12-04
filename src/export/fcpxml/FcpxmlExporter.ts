@@ -1,6 +1,7 @@
 import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
 
 import type { CollageLayout, Photo, Slide } from "@/types";
+import type { MeasureText } from "@/utils/captionLayout";
 
 import type { ExportOptions, ExportProgress } from "../types";
 
@@ -38,9 +39,12 @@ export class FcpxmlExporter {
     const { height, width } = RESOLUTION_CONFIGS[this.options.resolution];
 
     const project = buildFcpxmlProject({
+      backgroundColor: this.options.settings?.backgroundColor,
+      captionStyle: this.options.settings?.captionStyle,
       fps: this.options.fps,
       height,
       layouts,
+      measureText: canvasMeasure(),
       name: BUNDLE_NAME,
       photos,
       slides,
@@ -77,6 +81,14 @@ export class FcpxmlExporter {
   }
 }
 
+function canvasMeasure(): MeasureText {
+  const ctx = document.createElement("canvas").getContext("2d")!;
+  return (text, font) => {
+    ctx.font = font;
+    return ctx.measureText(text).width;
+  };
+}
+
 async function cropToJpeg(url: string, crop: PixelRect): Promise<Uint8Array> {
   const img = new Image();
   img.src = url;
@@ -103,6 +115,20 @@ async function cropToJpeg(url: string, crop: PixelRect): Promise<Uint8Array> {
     canvas.toBlob(resolve, "image/jpeg", CROP_JPEG_QUALITY)
   );
   if (!blob) throw new Error("Failed to encode cropped image");
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+async function fillToPng(media: FcpxmlMediaFile): Promise<Uint8Array> {
+  const canvas = document.createElement("canvas");
+  canvas.width = media.width;
+  canvas.height = media.height;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = media.fill!;
+  ctx.fillRect(0, 0, media.width, media.height);
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, "image/png")
+  );
+  if (!blob) throw new Error("Failed to encode a background image");
   return new Uint8Array(await blob.arrayBuffer());
 }
 
@@ -135,6 +161,7 @@ async function readMedia(
   media: FcpxmlMediaFile,
   photo: Photo
 ): Promise<Uint8Array> {
+  if (media.fill) return fillToPng(media);
   if (media.frameTime !== null) return frameToJpeg(photo, media.frameTime);
   if (media.kind === "video")
     return readFinalCutClip(photo.file, media.fileName);

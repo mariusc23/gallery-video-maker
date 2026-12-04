@@ -1,6 +1,14 @@
-import type { CollageLayout, Photo, Slide, SlotCropConfig } from "@/types";
+import type {
+  CaptionStyle,
+  CollageLayout,
+  Photo,
+  Slide,
+  SlotCropConfig,
+} from "@/types";
+import type { MeasureText } from "@/utils/captionLayout";
 
-import { DEFAULT_SLOT_CROP } from "@/types";
+import { isTitleSlide } from "@/data/layouts";
+import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SLOT_CROP } from "@/types";
 import {
   BASE_FPS,
   clipRange,
@@ -13,6 +21,12 @@ import {
 } from "@/utils/cropUtils";
 
 import { finalCutExtension } from "./finalCutMedia";
+import {
+  backgroundFill,
+  BASIC_TITLE_UID,
+  type FinalCutTitle,
+  finalCutTitle,
+} from "./finalCutTitles";
 
 export const CROSS_DISSOLVE_UID = "FxPlug:4731E73A-8DAC-4113-9A30-AE85B1761265";
 
@@ -20,9 +34,12 @@ export const CROSS_DISSOLVE_UID = "FxPlug:4731E73A-8DAC-4113-9A30-AE85B1761265";
 const SDR_COLOR_SPACE = "1-1-1 (Rec. 709)";
 
 export interface BuildFcpxmlInput {
+  backgroundColor?: string;
+  captionStyle?: CaptionStyle;
   fps: number;
   height: number;
   layouts: CollageLayout[];
+  measureText?: MeasureText;
   name: string;
   photos: Record<string, Photo>;
   slides: Slide[];
@@ -32,6 +49,7 @@ export interface BuildFcpxmlInput {
 export interface FcpxmlMediaFile {
   crop: null | PixelRect;
   fileName: string;
+  fill: null | string; // solid color image, no source photo
   frameTime: null | number;
   height: number;
   kind: "image" | "video";
@@ -89,6 +107,28 @@ interface StillPlacement {
 export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
   const { fps, height, layouts, name, photos, slides, width } = input;
   const mediaRegistry = createMediaRegistry(photos);
+  const captionStyle = {
+    ...DEFAULT_PROJECT_SETTINGS.captionStyle,
+    ...input.captionStyle,
+  };
+  const slideFills = slides.map((slide) => {
+    const color = backgroundFill(
+      slide.backgroundColor ?? input.backgroundColor
+    );
+    return color ? mediaRegistry.getFill(color, width, height) : null;
+  });
+  const slideTitles = slides.map((slide, slideIndex): FinalCutTitle | null =>
+    slide.caption
+      ? finalCutTitle(
+          slide.caption,
+          captionStyle,
+          { height, width },
+          isTitleSlide(slide) ? "title" : "caption",
+          `ts${slideIndex + 1}`,
+          input.measureText
+        )
+      : null
+  );
 
   const slideFrames = slides.map((slide) =>
     toTargetFrames(slide.duration, fps)
@@ -281,6 +321,11 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
       `    <effect ${attrs({ id: "fx1", name: "Cross Dissolve", uid: CROSS_DISSOLVE_UID })}/>`
     );
   }
+  if (slideTitles.some(Boolean)) {
+    lines.push(
+      `    <effect ${attrs({ id: "fx2", name: "Basic Title", uid: BASIC_TITLE_UID })}/>`
+    );
+  }
 
   slides.forEach((_, slideIndex) => {
     const timing = timings[slideIndex];
@@ -357,12 +402,26 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
     lines.push(
       `          <gap ${attrs({ duration: t(length), name: "Background", offset: "0s", start: "0s" })}>`
     );
-    slidePlacements[slideIndex].forEach((placement, lane) => {
+    const fill = slideFills[slideIndex];
+    const firstLane = fill ? 2 : 1;
+    if (fill) {
+      lines.push(
+        `            <video ${attrs({
+          duration: t(length),
+          lane: 1,
+          name: "Background",
+          offset: "0s",
+          ref: assetId(fill, mediaFiles),
+        })}/>`
+      );
+    }
+    slidePlacements[slideIndex].forEach((placement, index) => {
+      const lane = firstLane + index;
       if (placement.type === "clip") {
         lines.push(
           `            <ref-clip ${attrs({
             duration: t(length),
-            lane: lane + 1,
+            lane,
             name: `${slideName(slideIndex)} clip`,
             offset: "0s",
             ref: placement.id,
@@ -379,7 +438,7 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
       lines.push(
         `            <video ${attrs({
           duration: t(length),
-          lane: lane + 1,
+          lane,
           name: stripExtension(media.fileName),
           offset: "0s",
           ref: assetId(media, mediaFiles),
@@ -390,6 +449,16 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
       );
       lines.push("            </video>");
     });
+    const title = slideTitles[slideIndex];
+    if (title) {
+      pushTitle(
+        lines,
+        title,
+        firstLane + slidePlacements[slideIndex].length,
+        t(length),
+        `${slideName(slideIndex)} caption`
+      );
+    }
     lines.push("          </gap>");
     lines.push("        </spine>");
     lines.push("      </sequence>");
@@ -535,10 +604,23 @@ function createMediaRegistry(photos: Record<string, Photo>) {
 
   return {
     files: () => [...byKey.values()],
+    getFill(color: string, width: number, height: number): FcpxmlMediaFile {
+      return register(`fill:${color}`, () => ({
+        crop: null,
+        fileName: uniqueName(`background-${color.slice(1)}`, ".png", usedNames),
+        fill: color,
+        frameTime: null,
+        height,
+        kind: "image",
+        photoId: "",
+        width,
+      }));
+    },
     getFrame(photo: Photo, time: number, label: string): FcpxmlMediaFile {
       return register(`${photo.id}@${time.toFixed(6)}`, () => ({
         crop: null,
         fileName: uniqueName(`${baseName(photo)}-${label}`, ".jpg", usedNames),
+        fill: null,
         frameTime: time,
         height: photo.height,
         kind: "image",
@@ -564,6 +646,7 @@ function createMediaRegistry(photos: Record<string, Photo>) {
           crop ? ".jpg" : originalExtension(photo),
           usedNames
         ),
+        fill: null,
         frameTime: null,
         height: crop ? crop.height : photo.height,
         kind: "image",
@@ -579,6 +662,7 @@ function createMediaRegistry(photos: Record<string, Photo>) {
           finalCutExtension(originalExtension(photo)),
           usedNames
         ),
+        fill: null,
         frameTime: null,
         height: photo.height,
         kind: "video",
@@ -698,6 +782,34 @@ function pushStill(
   );
   lines.push(`              <adjust-transform ${transform}/>`);
   lines.push("            </video>");
+}
+
+function pushTitle(
+  lines: string[],
+  title: FinalCutTitle,
+  lane: number,
+  duration: string,
+  name: string
+): void {
+  lines.push(
+    `            <title ${attrs({ duration, lane, name, offset: "0s", ref: "fx2" })}>`
+  );
+  lines.push("              <text>");
+  for (const run of title.runs) {
+    lines.push(
+      `                <text-style ref="${run.styleId}">${escapeXml(run.text)}</text-style>`
+    );
+  }
+  lines.push("              </text>");
+  for (const style of title.styles) {
+    lines.push(`              <text-style-def ${attrs({ id: style.id })}>`);
+    lines.push(`                <text-style ${attrs(style.attrs)}/>`);
+    lines.push("              </text-style-def>");
+  }
+  lines.push(
+    `              <adjust-transform ${attrs({ position: title.position })}/>`
+  );
+  lines.push("            </title>");
 }
 
 function roundRect(rect: PixelRect): PixelRect {
