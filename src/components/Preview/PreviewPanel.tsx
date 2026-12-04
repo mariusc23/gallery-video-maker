@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 
+import { TrackView } from "@/components/Timeline/Track/TrackView";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 const PreviewPlayer = lazy(() =>
@@ -34,6 +35,8 @@ export function PreviewPanel() {
           </Suspense>
         )}
       </div>
+
+      <TrackView />
     </div>
   );
 }
