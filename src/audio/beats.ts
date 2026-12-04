@@ -6,11 +6,13 @@ export const MIN_BEAT_SLIDE_FRAMES = 15;
 
 // Moves each slide end onto a beat. Clip slides keep their length because
 // their trim sets it, and the slides after them snap to the next beats.
+// Slides outside `slideIds` keep their length too.
 export function fitSlidesToBeats(
   slides: Slide[],
   photos: Record<string, Photo>,
   beats: number[],
-  beatsPerSlide: number
+  beatsPerSlide: number,
+  slideIds?: ReadonlySet<string>
 ): Slide[] {
   const sorted = [...beats].sort((a, b) => a - b);
   const interval = medianInterval(sorted);
@@ -23,7 +25,11 @@ export function fitSlidesToBeats(
   let startFrame = 0;
   let changed = false;
   const fitted = slides.map((slide) => {
-    if (clipSlideDuration(slide, photos) !== null || sorted.length === 0) {
+    if (
+      clipSlideDuration(slide, photos) !== null ||
+      sorted.length === 0 ||
+      (slideIds && !slideIds.has(slide.id))
+    ) {
       startFrame += slide.duration;
       return slide;
     }
