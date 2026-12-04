@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { COLLAGE_LAYOUTS } from "@/data/layouts";
-import { makePhoto, makeSlide, makeVideo } from "@/test/fixtures";
+import {
+  makeAudioTrack,
+  makePhoto,
+  makeSlide,
+  makeVideo,
+} from "@/test/fixtures";
 
 import { buildFcpxmlProject } from "./buildFcpxmlProject";
 
@@ -139,5 +144,81 @@ describe("clips in the Final Cut project", () => {
       expect.objectContaining({ fileName: "p-crop.jpg", kind: "image" }),
     ]);
     expect(xml).not.toContain("asset-clip");
+  });
+});
+
+describe("music in the Final Cut project", () => {
+  const photos = { p: makePhoto("p"), v: makeVideo("v", 10) };
+  const slides = [
+    { ...makeSlide("a", ["p"]), duration: 300 },
+    { ...makeSlide("b", ["v"]), duration: 150 },
+  ];
+  const withMusic = (track: ReturnType<typeof makeAudioTrack>) =>
+    buildFcpxmlProject({
+      fps: 30,
+      height: 1080,
+      layouts: COLLAGE_LAYOUTS,
+      music: [{ audioChannels: 2, audioRate: 44100, extension: ".mp3", track }],
+      name: "Test",
+      photos,
+      slides,
+      width: 1920,
+    });
+
+  it("adds the music file as an audio asset", () => {
+    const { musicFiles, xml } = withMusic(
+      makeAudioTrack("song", 120, { name: "My Song" })
+    );
+    expect(musicFiles).toEqual([{ fileName: "My_Song.mp3", trackId: "song" }]);
+    const asset = element(xml, "asset", 'name="My_Song"');
+    expect(asset).toContain('hasAudio="1"');
+    expect(asset).toContain('audioRate="44100"');
+    expect(xml).toContain('src="./Media/My_Song.mp3"');
+  });
+
+  it("connects the trimmed music below the first slide until the video ends", () => {
+    const { xml } = withMusic(
+      makeAudioTrack("song", 120, { startTime: 2, trimStart: 5 })
+    );
+    const clip = element(xml, "asset-clip", 'ref="am1"');
+    expect(clip).toContain('lane="-1"');
+    expect(clip).toContain('offset="6000/3000s"');
+    expect(clip).toContain('start="15000/3000s"');
+    expect(clip).toContain('duration="39000/3000s"');
+    expect(clip).toContain('audioRole="music"');
+  });
+
+  it("sets the volume and fades, with an automatic fade at the video end", () => {
+    const { xml } = withMusic(
+      makeAudioTrack("song", 120, {
+        duckUnderClips: false,
+        fadeIn: 1,
+        volume: 0.5,
+      })
+    );
+    expect(xml).toContain('<adjust-volume amount="-6.0206dB">');
+    expect(xml).toContain('<fadeIn duration="3000/3000s"/>');
+    expect(xml).toContain('<fadeOut duration="6000/3000s"/>');
+    expect(xml).not.toContain("keyframe");
+  });
+
+  it("lowers the music with keyframes while clip sound plays", () => {
+    const { xml } = withMusic(makeAudioTrack("song", 120));
+    const keyframes = [
+      ...xml.matchAll(/<keyframe time="([^"]+)" value="([^"]+)"/g),
+    ].map(([, time, value]) => [time, value]);
+    expect(keyframes).toEqual([
+      ["29100/3000s", "0dB"],
+      ["30000/3000s", "-12.0412dB"],
+      ["45000/3000s", "-12.0412dB"],
+    ]);
+  });
+
+  it("leaves out music that starts after the video ends", () => {
+    const { musicFiles, xml } = withMusic(
+      makeAudioTrack("song", 120, { startTime: 60 })
+    );
+    expect(musicFiles).toEqual([]);
+    expect(xml).not.toContain('ref="am1"');
   });
 });

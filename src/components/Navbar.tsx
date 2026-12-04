@@ -1,4 +1,12 @@
-import { Download, FolderOpen, Images, Redo2, Save, Undo2 } from "lucide-react";
+import {
+  Download,
+  FolderOpen,
+  Images,
+  Music,
+  Redo2,
+  Save,
+  Undo2,
+} from "lucide-react";
 
 import { ProjectStyleDialog } from "@/components/Captions/ProjectStyleDialog";
 import { ThemePicker } from "@/components/Themes/ThemePicker";
@@ -13,6 +21,7 @@ interface NavbarProps {
   onExport: () => void;
   onLoadProject: () => void;
   onOpenMediaLibrary: () => void;
+  onOpenMusic: () => void;
   onSaveProject: () => void;
 }
 
@@ -20,10 +29,12 @@ export function Navbar({
   onExport,
   onLoadProject,
   onOpenMediaLibrary,
+  onOpenMusic,
   onSaveProject,
 }: NavbarProps) {
   const uploadProgress = useGalleryStore((state) => state.uploadProgress);
   const photos = useGalleryStore((state) => state.photos);
+  const musicCount = useGalleryStore((state) => state.audioTracks.length);
   const canSave = Object.keys(photos).length > 0;
   const fileName = useDocumentStore((state) => state.fileName);
   const isDirty = useDocumentStore((state) => state.isDirty);
@@ -101,6 +112,10 @@ export function Navbar({
           <Button onClick={onOpenMediaLibrary} variant="outline">
             <Images className="mr-2 h-4 w-4" />
             Media Library
+          </Button>
+          <Button onClick={onOpenMusic} variant="outline">
+            <Music className="mr-2 h-4 w-4" />
+            Music{musicCount > 0 && ` (${musicCount})`}
           </Button>
           <Button onClick={onExport}>
             <Download className="mr-2 h-4 w-4" />

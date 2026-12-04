@@ -10,6 +10,7 @@ import { useUnsavedChangesWarning } from "@/app/useUnsavedChangesWarning";
 import { SlideEditor } from "@/components/Editor/SlideEditor";
 import { MainLayout } from "@/components/Layout/MainLayout";
 import { MediaLibraryDialog } from "@/components/MediaLibrary/MediaLibraryDialog";
+import { MusicDialog } from "@/components/Music/MusicDialog";
 import { Navbar } from "@/components/Navbar";
 import { PreviewPanel } from "@/components/Preview/PreviewPanel";
 import { LoadConfirmDialog } from "@/components/Project/LoadConfirmDialog";
@@ -33,6 +34,7 @@ const ExportDialog = lazy(() =>
 function App() {
   const [isMediaLibraryOpen, setIsMediaLibraryOpen] = useState(false);
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
+  const [isMusicOpen, setIsMusicOpen] = useState(false);
   const [isLoadDialogOpen, setIsLoadDialogOpen] = useState(
     launchAction === "open"
   );
@@ -121,6 +123,7 @@ function App() {
         onExport={() => setIsExportDialogOpen(true)}
         onLoadProject={handleLoadProject}
         onOpenMediaLibrary={handleOpenMediaLibrary}
+        onOpenMusic={() => setIsMusicOpen(true)}
         onSaveProject={() => handleSaveProject({ saveAs: false })}
       />
       <MainLayout
@@ -138,6 +141,7 @@ function App() {
         onOpenChange={setIsMediaLibraryOpen}
         open={isMediaLibraryOpen}
       />
+      <MusicDialog onOpenChange={setIsMusicOpen} open={isMusicOpen} />
       {isExportDialogOpen && (
         <Suspense>
           <ExportDialog onOpenChange={setIsExportDialogOpen} open />

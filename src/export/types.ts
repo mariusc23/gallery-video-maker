@@ -1,3 +1,4 @@
+import type { AudioTrack } from "@/types";
 import type { ProjectSettings } from "@/types";
 
 export type ExportFormat = "fcpxml" | "video";
@@ -39,6 +40,7 @@ export const FORMAT_OPTIONS: { label: string; value: ExportFormat }[] = [
 ];
 
 export interface ExportOptions {
+  audioTracks?: AudioTrack[];
   fps: ExportFps;
   resolution: ExportResolution;
   settings?: ProjectSettings;

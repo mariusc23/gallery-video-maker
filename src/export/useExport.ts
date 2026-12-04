@@ -30,6 +30,7 @@ export function useExport() {
 
   const slides = useGalleryStore((state) => state.slides);
   const photos = useGalleryStore((state) => state.photos);
+  const audioTracks = useGalleryStore((state) => state.audioTracks);
   const settings = useGalleryStore((state) => state.settings);
 
   const startExport = useCallback(
@@ -63,7 +64,12 @@ export function useExport() {
         totalFrames: 0,
       });
 
-      const options: ExportOptions = { fps, resolution, settings };
+      const options: ExportOptions = {
+        audioTracks,
+        fps,
+        resolution,
+        settings,
+      };
       try {
         const exporter =
           format === "fcpxml"
@@ -114,7 +120,7 @@ export function useExport() {
         exporterRef.current = null;
       }
     },
-    [slides, photos, settings]
+    [audioTracks, slides, photos, settings]
   );
 
   const cancelExport = useCallback(() => {

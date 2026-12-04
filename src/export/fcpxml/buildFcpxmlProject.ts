@@ -1,4 +1,5 @@
 import type {
+  AudioTrack,
   CaptionStyle,
   CollageLayout,
   Photo,
@@ -7,6 +8,15 @@ import type {
 } from "@/types";
 import type { MeasureText } from "@/utils/captionLayout";
 
+import {
+  DUCK_GAIN,
+  DUCK_RAMP_SECONDS,
+  fadeOutSeconds,
+  type MusicSpan,
+  musicSpan,
+  segmentRanges,
+  type TimeRange,
+} from "@/audio/musicEnvelope";
 import { isTitleSlide } from "@/data/layouts";
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SLOT_CROP } from "@/types";
 import {
@@ -20,6 +30,7 @@ import {
   calculateCropSourceRect,
 } from "@/utils/cropUtils";
 
+import { collectAudioSegments } from "../exportTimeline";
 import { finalCutExtension } from "./finalCutMedia";
 import {
   backgroundFill,
@@ -32,6 +43,7 @@ export const CROSS_DISSOLVE_UID = "FxPlug:4731E73A-8DAC-4113-9A30-AE85B1761265";
 
 // Final Cut rejects a custom-size sequence format that has no name and no color space.
 const SDR_COLOR_SPACE = "1-1-1 (Rec. 709)";
+const SILENT_DB = -96;
 
 export interface BuildFcpxmlInput {
   backgroundColor?: string;
@@ -40,6 +52,7 @@ export interface BuildFcpxmlInput {
   height: number;
   layouts: CollageLayout[];
   measureText?: MeasureText;
+  music?: FcpxmlMusic[];
   name: string;
   photos: Record<string, Photo>;
   slides: Slide[];
@@ -57,8 +70,16 @@ export interface FcpxmlMediaFile {
   width: number;
 }
 
+export interface FcpxmlMusic {
+  audioChannels: number;
+  audioRate: number;
+  extension: string;
+  track: AudioTrack;
+}
+
 export interface FcpxmlProject {
   mediaFiles: FcpxmlMediaFile[];
+  musicFiles: { fileName: string; trackId: string }[];
   xml: string;
 }
 
@@ -82,6 +103,16 @@ interface ClipPlacement {
   slotSize: Size;
   start: number;
   type: "clip";
+}
+
+interface MusicClip {
+  duration: number;
+  fileName: string;
+  id: string;
+  music: FcpxmlMusic;
+  offset: number;
+  span: MusicSpan;
+  start: number;
 }
 
 type Placement = ClipPlacement | StillPlacement;
@@ -225,6 +256,31 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
   const hasTransitions = transitionFrames.some((frames) => frames > 0);
   const t = (frames: number) => formatTime(frames, fps);
 
+  const musicClips = (input.music ?? []).flatMap(
+    (music, index): MusicClip[] => {
+      const span = musicSpan(music.track, totalFrames / fps);
+      if (!span || slides.length === 0) return [];
+      const offset = Math.round(span.start * fps);
+      const duration = Math.round(span.end * fps) - offset;
+      if (duration <= 0) return [];
+      return [
+        {
+          duration,
+          fileName: mediaRegistry.reserveName(
+            sanitizeFileName(music.track.name),
+            music.extension
+          ),
+          id: `am${index + 1}`,
+          music,
+          offset,
+          span,
+          start: Math.round(span.sourceStart * fps),
+        },
+      ];
+    }
+  );
+  const clipSound = segmentRanges(collectAudioSegments(slides, photos, fps));
+
   const lines: string[] = [];
   lines.push('<?xml version="1.0" encoding="UTF-8"?>');
   lines.push("<!DOCTYPE fcpxml>");
@@ -300,6 +356,27 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
       `      <media-rep ${attrs({
         kind: "original-media",
         src: `./Media/${encodeURIComponent(media.fileName)}`,
+      })}/>`
+    );
+    lines.push("    </asset>");
+  });
+  musicClips.forEach(({ fileName, id, music }) => {
+    lines.push(
+      `    <asset ${attrs({
+        audioChannels: music.audioChannels,
+        audioRate: music.audioRate,
+        audioSources: 1,
+        duration: formatSeconds(music.track.duration),
+        hasAudio: 1,
+        id,
+        name: stripExtension(fileName),
+        start: "0s",
+      })}>`
+    );
+    lines.push(
+      `      <media-rep ${attrs({
+        kind: "original-media",
+        src: `./Media/${encodeURIComponent(fileName)}`,
       })}/>`
     );
     lines.push("    </asset>");
@@ -496,6 +573,7 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
       );
       lines.push("          </transition>");
     }
+    const connected = slideIndex === 0 ? musicClips : [];
     lines.push(
       `          <ref-clip ${attrs({
         duration: t(timing.clipDuration),
@@ -508,8 +586,18 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
           ? "all"
           : "video",
         start: t(timing.headHandle),
-      })}/>`
+      })}${connected.length > 0 ? "" : "/"}>`
     );
+    if (connected.length === 0) return;
+    for (const clip of connected) {
+      pushMusicClip(lines, clip, {
+        clipSound,
+        fps,
+        parentStart: timing.headHandle - timing.clipOffset,
+        videoDuration: totalFrames / fps,
+      });
+    }
+    lines.push("          </ref-clip>");
   });
   lines.push("        </spine>");
   lines.push("      </sequence>");
@@ -517,7 +605,14 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
   lines.push("  </event>");
   lines.push("</fcpxml>");
 
-  return { mediaFiles, xml: lines.join("\n") + "\n" };
+  return {
+    mediaFiles,
+    musicFiles: musicClips.map((clip) => ({
+      fileName: clip.fileName,
+      trackId: clip.music.track.id,
+    })),
+    xml: lines.join("\n") + "\n",
+  };
 }
 
 function assetId(media: FcpxmlMediaFile, all: FcpxmlMediaFile[]): string {
@@ -670,7 +765,46 @@ function createMediaRegistry(photos: Record<string, Photo>) {
         width: photo.width,
       }));
     },
+    reserveName(base: string, extension: string): string {
+      return uniqueName(base, extension, usedNames);
+    },
   };
+}
+
+// Keyframes that lower the music around clip sound, as [time, ducked] pairs in
+// timeline seconds. Ranges closer than two ramps merge so that keyframes
+// stay in order.
+function duckKeyframes(
+  span: MusicSpan,
+  ranges: TimeRange[]
+): [number, boolean][] {
+  const merged: TimeRange[] = [];
+  for (const range of [...ranges].sort((a, b) => a.start - b.start)) {
+    const last = merged.at(-1);
+    if (last && range.start - last.end <= 2 * DUCK_RAMP_SECONDS) {
+      last.end = Math.max(last.end, range.end);
+    } else {
+      merged.push({ ...range });
+    }
+  }
+  const clamp = (time: number) =>
+    Math.min(span.end, Math.max(span.start, time));
+  return merged
+    .filter(
+      (range) =>
+        range.end + DUCK_RAMP_SECONDS > span.start &&
+        range.start - DUCK_RAMP_SECONDS < span.end
+    )
+    .flatMap((range): [number, boolean][] => {
+      const rampIn = range.start - DUCK_RAMP_SECONDS;
+      const rampOut = range.end + DUCK_RAMP_SECONDS;
+      return [
+        ...(rampIn > span.start ? [[rampIn, false] as [number, boolean]] : []),
+        [clamp(range.start), true],
+        [clamp(range.end), true],
+        ...(rampOut < span.end ? [[rampOut, false] as [number, boolean]] : []),
+      ];
+    });
 }
 
 function escapeXml(value: string): string {
@@ -680,6 +814,11 @@ function escapeXml(value: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&apos;");
+}
+
+function formatDecibels(gain: number): string {
+  const decibels = gain > 0 ? 20 * Math.log10(gain) : SILENT_DB;
+  return `${formatNumber(Math.max(SILENT_DB, decibels))}dB`;
 }
 
 function formatNumber(value: number): string {
@@ -760,6 +899,76 @@ function placeInSlot(
 function projectFormatName(width: number, height: number, fps: number) {
   const size = width === 3840 ? "3840x2160p" : `${height}p`;
   return `FFVideoFormat${size}${fps}`;
+}
+
+function pushMusicClip(
+  lines: string[],
+  clip: MusicClip,
+  context: {
+    clipSound: TimeRange[];
+    fps: number;
+    parentStart: number;
+    videoDuration: number;
+  }
+): void {
+  const { fps } = context;
+  const { track } = clip.music;
+  const t = (frames: number) => formatTime(frames, fps);
+  const volume = Math.min(1, Math.max(0, track.volume));
+  const fadeIn = Math.round(
+    Math.min(track.fadeIn, clip.span.end - clip.span.start) * fps
+  );
+  const fadeOut = Math.round(
+    fadeOutSeconds(track, context.videoDuration) * fps
+  );
+  const keyframes = track.duckUnderClips
+    ? duckKeyframes(clip.span, context.clipSound)
+    : [];
+
+  lines.push(
+    `            <asset-clip ${attrs({
+      audioRole: "music",
+      duration: t(clip.duration),
+      lane: -1,
+      name: stripExtension(clip.fileName),
+      offset: t(context.parentStart + clip.offset),
+      ref: clip.id,
+      start: t(clip.start),
+    })}>`
+  );
+  const amount = formatDecibels(volume);
+  if (fadeIn <= 0 && fadeOut <= 0 && keyframes.length === 0) {
+    lines.push(`              <adjust-volume ${attrs({ amount })}/>`);
+  } else {
+    lines.push(`              <adjust-volume ${attrs({ amount })}>`);
+    lines.push('                <param name="amount">');
+    if (fadeIn > 0) {
+      lines.push(
+        `                  <fadeIn ${attrs({ duration: t(fadeIn) })}/>`
+      );
+    }
+    if (fadeOut > 0) {
+      lines.push(
+        `                  <fadeOut ${attrs({ duration: t(fadeOut) })}/>`
+      );
+    }
+    if (keyframes.length > 0) {
+      lines.push("                  <keyframeAnimation>");
+      for (const [time, ducked] of keyframes) {
+        const frame = clip.start + Math.round((time - clip.span.start) * fps);
+        lines.push(
+          `                    <keyframe ${attrs({
+            time: t(frame),
+            value: formatDecibels(ducked ? volume * DUCK_GAIN : volume),
+          })}/>`
+        );
+      }
+      lines.push("                  </keyframeAnimation>");
+    }
+    lines.push("                </param>");
+    lines.push("              </adjust-volume>");
+  }
+  lines.push("            </asset-clip>");
 }
 
 function pushStill(

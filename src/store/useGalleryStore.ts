@@ -9,6 +9,9 @@ import type {
   SlotCropConfig,
 } from "@/types";
 
+import { createAudioTrack } from "@/audio/audioFiles";
+import { fitSlidesToBeats, timelineBeats } from "@/audio/beats";
+import { trackTimelineEnd } from "@/audio/musicEnvelope";
 import { COLLAGE_LAYOUTS, isTitleSlide } from "@/data/layouts";
 import { findTheme } from "@/data/themes";
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SLOT_CROP } from "@/types";
@@ -20,7 +23,12 @@ import { makeTitleSlide } from "@/utils/titleSlides";
 
 import { connectHistory, recordChange } from "./history";
 
+export type AudioTrackUpdate = Partial<Omit<AudioTrack, "file" | "id" | "url">>;
+
 export interface GalleryStore {
+  addAudioTracks: (
+    files: File[]
+  ) => Promise<{ failed: string[]; tracks: AudioTrack[] }>;
   // Photo actions
   addPhotos: (files: File[]) => Promise<string[]>;
   addPhotosToSelectedSlides: (photoIds: string[]) => void;
@@ -39,6 +47,10 @@ export interface GalleryStore {
 
   currentSlideId: null | string;
   deleteSlides: (slideIds: string[]) => void;
+  fitSlidesToBeats: (
+    beatsPerSlide: number,
+    slideIds?: ReadonlySet<string>
+  ) => void;
   fps: number;
 
   getPhoto: (photoId: string) => Photo | undefined;
@@ -53,6 +65,7 @@ export interface GalleryStore {
   // State
   photos: Record<string, Photo>;
   playheadFrame: number;
+  removeAudioTrack: (trackId: string) => void;
   removePhotos: (photoIds: string[]) => void;
   reorderSelectedSlides: (targetIndex: number) => void;
 
@@ -72,6 +85,7 @@ export interface GalleryStore {
   slides: Slide[];
   toggleSlideSelection: (slideId: string) => void;
 
+  updateAudioTrack: (trackId: string, updates: AudioTrackUpdate) => void;
   updateCaptions: (slideIds: string[], updates: Partial<SlideCaption>) => void;
   updateSettings: (updates: Partial<ProjectSettings>) => void;
   updateSlide: (slideId: string, updates: Partial<Slide>) => void;
@@ -98,6 +112,29 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
     });
 
   return {
+    addAudioTracks: async (files: File[]) => {
+      let startTime = Math.max(0, ...get().audioTracks.map(trackTimelineEnd));
+      const tracks: AudioTrack[] = [];
+      const failed: string[] = [];
+      for (const file of files) {
+        try {
+          const track = await createAudioTrack(file, startTime);
+          tracks.push(track);
+          startTime = trackTimelineEnd(track);
+        } catch (error) {
+          console.warn(`Could not add ${file.name}`, error);
+          failed.push(file.name);
+        }
+      }
+      if (tracks.length > 0) {
+        recordChange(
+          tracks.length === 1 ? "Add music" : "Add music tracks",
+          () =>
+            set((state) => ({ audioTracks: [...state.audioTracks, ...tracks] }))
+        );
+      }
+      return { failed, tracks };
+    },
     // Photo actions
     addPhotos: async (files: File[]) => {
       const { photos: existingPhotos } = get();
@@ -479,6 +516,23 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
       );
     },
 
+    fitSlidesToBeats: (beatsPerSlide, slideIds) => {
+      const track = get().audioTracks.find((t) => (t.beats?.length ?? 0) > 0);
+      if (!track) return;
+      const beats = timelineBeats(track);
+      recordChange("Fit slides to beats", () =>
+        set((state) => ({
+          slides: fitSlidesToBeats(
+            state.slides,
+            state.photos,
+            beats,
+            beatsPerSlide,
+            slideIds
+          ),
+        }))
+      );
+    },
+
     fps: 30,
 
     getPhoto: (photoId: string) => {
@@ -528,6 +582,16 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
     photos: {},
 
     playheadFrame: 0,
+
+    removeAudioTrack: (trackId: string) => {
+      recordChange("Remove music", () =>
+        set((state) => ({
+          audioTracks: state.audioTracks.filter(
+            (track) => track.id !== trackId
+          ),
+        }))
+      );
+    },
 
     removePhotos: (photoIds: string[]) => {
       recordChange(
@@ -707,6 +771,16 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
         }
         return { selectedSlideIds };
       });
+    },
+
+    updateAudioTrack: (trackId: string, updates: AudioTrackUpdate) => {
+      recordChange("Edit music", () =>
+        set((state) => ({
+          audioTracks: state.audioTracks.map((track) =>
+            track.id === trackId ? { ...track, ...updates } : track
+          ),
+        }))
+      );
     },
 
     updateCaptions: (slideIds: string[], updates: Partial<SlideCaption>) => {

@@ -1,6 +1,7 @@
 import { GripVertical } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { isAudioFile } from "@/audio/audioFiles";
 import { AddTitleSlideButton } from "@/components/Captions/AddTitleSlideButton";
 import { type OpenedProjectFile } from "@/components/Project/LoadProjectDialog";
 import { RecentProjectsList } from "@/components/Project/RecentProjectsList";
@@ -32,6 +33,7 @@ export function TimelineSidebar({
   const selectAllSlides = useGalleryStore((state) => state.selectAllSlides);
   const clearSelection = useGalleryStore((state) => state.clearSelection);
   const addPhotos = useGalleryStore((state) => state.addPhotos);
+  const addAudioTracks = useGalleryStore((state) => state.addAudioTracks);
 
   const [draggedIndex, setDraggedIndex] = useState<null | number>(null);
   const [dropTargetIndex, setDropTargetIndex] = useState<null | number>(null);
@@ -159,7 +161,10 @@ export function TimelineSidebar({
     e.preventDefault();
     setIsFileDragOver(false);
 
-    const files = Array.from(e.dataTransfer.files).filter(isMediaFile);
+    const dropped = Array.from(e.dataTransfer.files);
+    const audioFiles = dropped.filter(isAudioFile);
+    if (audioFiles.length > 0) void addAudioTracks(audioFiles);
+    const files = dropped.filter(isMediaFile);
 
     if (files.length > 0) {
       const newPhotoIds = await addPhotos(files);

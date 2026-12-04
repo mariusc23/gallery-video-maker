@@ -51,16 +51,16 @@ describe("fitSlidesToBeats", () => {
     expect(fitted.map((slide) => slide.duration)).toEqual([30, 90]);
   });
 
-  it("keeps the length of slides the caller excludes", () => {
+  it("fits only the given slides and keeps the others' length", () => {
     const slides = ["p1", "p2", "p3"].map((id) => makeSlide(id, [id]));
     const fitted = fitSlidesToBeats(
       slides,
       photos,
       beatsEvery(0.5, 40),
       2,
-      (slide) => slide.id === "p1"
+      new Set(["p1", "p3"])
     );
-    expect(fitted.map((slide) => slide.duration)).toEqual([90, 30, 30]);
+    expect(fitted.map((slide) => slide.duration)).toEqual([30, 90, 30]);
   });
 
   it("returns the same array when nothing changes", () => {

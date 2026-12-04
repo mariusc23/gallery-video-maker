@@ -1,18 +1,41 @@
 import { ALL_FORMATS, AudioBufferSink, BlobSource, Input } from "mediabunny";
 
-import type { Photo } from "@/types";
+import type { AudioTrack } from "@/types";
+
+import {
+  type MusicEnvelopeContext,
+  musicGainCurve,
+  musicSpan,
+  segmentRanges,
+} from "@/audio/musicEnvelope";
 
 import type { AudioSegment } from "./exportTimeline";
+
+export interface MixMusic {
+  context: MusicEnvelopeContext;
+  tracks: AudioTrack[];
+}
 
 export const MIX_CHANNELS = 2;
 export const MIX_SAMPLE_RATE = 48_000;
 
 export class AudioMixer {
-  private inputs = new Map<string, { input: Input; sink: AudioBufferSink }>();
+  private inputs = new Map<
+    string,
+    { input: Input; sink: AudioBufferSink | null }
+  >();
+  private music: MixMusic;
   private segments: AudioSegment[];
 
-  constructor(segments: AudioSegment[]) {
+  constructor(
+    segments: AudioSegment[],
+    music: MixMusic = {
+      context: { duckRanges: [], videoDuration: 0 },
+      tracks: [],
+    }
+  ) {
     this.segments = segments;
+    this.music = music;
   }
 
   close(): void {
@@ -35,30 +58,52 @@ export class AudioMixer {
       if (to <= from) continue;
 
       const sourceFrom = segment.sourceStart + (from - segment.timelineStart);
-      const part = await this.decode(segment.photo, sourceFrom, to - from);
+      const part = await this.decode(
+        segment.photo.id,
+        segment.photo.file,
+        sourceFrom,
+        to - from
+      );
+      if (part)
+        schedule(context, context.destination, part, from - start, to - from);
+    }
+
+    for (const track of this.music.tracks) {
+      const span = musicSpan(track, this.music.context.videoDuration);
+      if (!span) continue;
+      const from = Math.max(start, span.start);
+      const to = Math.min(end, span.end);
+      if (to <= from) continue;
+
+      const sourceFrom = span.sourceStart + (from - span.start);
+      const part = await this.decode(
+        track.id,
+        track.file,
+        sourceFrom,
+        to - from
+      );
       if (!part) continue;
 
-      const node = context.createBufferSource();
-      node.buffer = part.buffer;
-      node.connect(context.destination);
-      const delay = Math.max(0, -part.offset);
-      if (to - from - delay <= 0) continue;
-      node.start(
-        from - start + delay,
-        Math.max(0, part.offset),
-        to - from - delay
+      const gain = context.createGain();
+      gain.gain.setValueCurveAtTime(
+        musicGainCurve(track, from, to, this.music.context),
+        from - start,
+        to - from
       );
+      gain.connect(context.destination);
+      schedule(context, gain, part, from - start, to - from);
     }
 
     return context.startRendering();
   }
 
   private async decode(
-    photo: Photo,
+    key: string,
+    file: File,
     from: number,
     duration: number
   ): Promise<null | { buffer: AudioBuffer; offset: number }> {
-    const sink = await this.sinkFor(photo);
+    const sink = await this.sinkFor(key, file);
     if (!sink) return null;
 
     const pieces: AudioBuffer[] = [];
@@ -92,20 +137,48 @@ export class AudioMixer {
     return { buffer: joined, offset: from - firstTimestamp };
   }
 
-  private async sinkFor(photo: Photo): Promise<AudioBufferSink | null> {
-    const cached = this.inputs.get(photo.id);
+  private async sinkFor(
+    key: string,
+    file: File
+  ): Promise<AudioBufferSink | null> {
+    const cached = this.inputs.get(key);
     if (cached) return cached.sink;
     const input = new Input({
       formats: ALL_FORMATS,
-      source: new BlobSource(photo.file),
+      source: new BlobSource(file),
     });
     const track = await input.getPrimaryAudioTrack();
-    if (!track) {
-      input.dispose();
-      return null;
-    }
-    const sink = new AudioBufferSink(track);
-    this.inputs.set(photo.id, { input, sink });
+    const sink = track ? new AudioBufferSink(track) : null;
+    this.inputs.set(key, { input, sink });
     return sink;
   }
+}
+
+export function musicForExport(
+  tracks: AudioTrack[],
+  clipSegments: AudioSegment[],
+  videoDuration: number
+): MixMusic {
+  return {
+    context: {
+      duckRanges: segmentRanges(clipSegments),
+      videoDuration,
+    },
+    tracks: tracks.filter((track) => musicSpan(track, videoDuration) !== null),
+  };
+}
+
+function schedule(
+  context: BaseAudioContext,
+  destination: AudioNode,
+  part: { buffer: AudioBuffer; offset: number },
+  when: number,
+  duration: number
+): void {
+  const delay = Math.max(0, -part.offset);
+  if (duration - delay <= 0) return;
+  const node = context.createBufferSource();
+  node.buffer = part.buffer;
+  node.connect(destination);
+  node.start(when + delay, Math.max(0, part.offset), duration - delay);
 }

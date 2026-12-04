@@ -64,7 +64,7 @@ export function applyTheme(
       photos,
       beats,
       theme.beatsPerSlide,
-      (slide) => !targets.has(slide.id)
+      targets
     );
   }
 
