@@ -1,4 +1,4 @@
-import { Palette } from "lucide-react";
+import { Baseline } from "lucide-react";
 
 import type { CaptionStyle } from "@/types";
 
@@ -32,7 +32,7 @@ export function ProjectStyleDialog() {
     <Dialog>
       <DialogTrigger asChild>
         <Button size="sm" title="Background and caption style" variant="ghost">
-          <Palette className="mr-2 h-4 w-4" />
+          <Baseline className="mr-2 h-4 w-4" />
           Style
         </Button>
       </DialogTrigger>
