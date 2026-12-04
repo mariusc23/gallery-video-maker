@@ -9,7 +9,9 @@ import type {
 } from "@/types";
 
 import { COLLAGE_LAYOUTS } from "@/data/layouts";
+import { findTheme } from "@/data/themes";
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SLOT_CROP } from "@/types";
+import { applyTheme } from "@/utils/applyTheme";
 import { isVideo, normalizeSlides } from "@/utils/clipTiming";
 import { getInitialSlotCrop } from "@/utils/cropUtils";
 import { createPhotoFromFile, generateId } from "@/utils/photoUtils";
@@ -20,6 +22,7 @@ export interface GalleryStore {
   // Photo actions
   addPhotos: (files: File[]) => Promise<string[]>;
   addPhotosToSelectedSlides: (photoIds: string[]) => void;
+  applyTheme: (themeId: string, slideIds?: string[]) => void;
   audioTracks: AudioTrack[];
   batchChangeLayout: (slideIds: string[], newLayoutId: string) => void;
   // Batch actions
@@ -187,6 +190,13 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
 
           return { slides: updatedSlides };
         })
+      );
+    },
+    applyTheme: (themeId: string, slideIds?: string[]) => {
+      const theme = findTheme(themeId);
+      if (!theme) return;
+      recordChange(`Apply ${theme.name} theme`, () =>
+        set((state) => applyTheme(state, theme, slideIds))
       );
     },
     audioTracks: [],

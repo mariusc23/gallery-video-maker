@@ -10,7 +10,8 @@ export function fitSlidesToBeats(
   slides: Slide[],
   photos: Record<string, Photo>,
   beats: number[],
-  beatsPerSlide: number
+  beatsPerSlide: number,
+  keepLength?: (slide: Slide) => boolean
 ): Slide[] {
   const sorted = [...beats].sort((a, b) => a - b);
   const interval = medianInterval(sorted);
@@ -23,7 +24,11 @@ export function fitSlidesToBeats(
   let startFrame = 0;
   let changed = false;
   const fitted = slides.map((slide) => {
-    if (clipSlideDuration(slide, photos) !== null || sorted.length === 0) {
+    if (
+      sorted.length === 0 ||
+      clipSlideDuration(slide, photos) !== null ||
+      keepLength?.(slide)
+    ) {
       startFrame += slide.duration;
       return slide;
     }
