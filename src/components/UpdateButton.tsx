@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useDocumentStore } from "@/project/documentStore";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 export function UpdateButton() {
@@ -24,6 +25,9 @@ export function UpdateButton() {
   const hasWork = useGalleryStore(
     (state) => Object.keys(state.photos).length > 0
   );
+  const isAutosaveCurrent = useDocumentStore(
+    (state) => state.isAutosaveCurrent
+  );
 
   if (!needRefresh) return null;
 
@@ -32,7 +36,9 @@ export function UpdateButton() {
   return (
     <>
       <Button
-        onClick={() => (hasWork ? setIsConfirmOpen(true) : update())}
+        onClick={() =>
+          hasWork && !isAutosaveCurrent ? setIsConfirmOpen(true) : update()
+        }
         size="sm"
         variant="secondary"
       >

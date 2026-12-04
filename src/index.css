@@ -121,3 +121,19 @@
     @apply bg-background text-foreground;
   }
 }
+
+@media (display-mode: window-controls-overlay) {
+  .app-titlebar {
+    padding-left: env(titlebar-area-x, 0);
+    padding-right: calc(
+      100vw - env(titlebar-area-x, 0) - env(titlebar-area-width, 100vw)
+    );
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+
+  .app-titlebar :is(button, a, input, [role="progressbar"]) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+}

@@ -5,6 +5,7 @@ import type { ExportOptions, ExportProgress, ResolutionConfig } from "./types";
 import { CanvasRenderer } from "./CanvasRenderer";
 import { renderTransitionFrame } from "./transitions";
 import { RESOLUTION_CONFIGS } from "./types";
+import { workerSleep } from "./workerSleep";
 
 const BASE_FPS = 30; // Slide durations are stored at 30fps
 
@@ -227,7 +228,7 @@ export class VideoExporter {
     const waitTime = Math.max(0, targetTime - now);
 
     if (waitTime > 0) {
-      await new Promise((resolve) => setTimeout(resolve, waitTime));
+      await workerSleep(waitTime);
     }
   }
 }

@@ -1,42 +1,50 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 
+import { launchAction } from "@/app/launch";
+import { useDocumentTitle } from "@/app/useDocumentTitle";
+import { useLaunchQueue } from "@/app/useLaunchQueue";
+import { useShortcuts } from "@/app/useShortcuts";
+import { useUnsavedChangesWarning } from "@/app/useUnsavedChangesWarning";
 import { SlideEditor } from "@/components/Editor/SlideEditor";
-import { ExportDialog } from "@/components/Export/ExportDialog";
 import { MainLayout } from "@/components/Layout/MainLayout";
 import { MediaLibraryDialog } from "@/components/MediaLibrary/MediaLibraryDialog";
 import { Navbar } from "@/components/Navbar";
 import { PreviewPanel } from "@/components/Preview/PreviewPanel";
 import { LoadConfirmDialog } from "@/components/Project/LoadConfirmDialog";
-import { ProjectDialog } from "@/components/Project/ProjectDialog";
+import {
+  LoadProjectDialog,
+  type OpenedProjectFile,
+} from "@/components/Project/LoadProjectDialog";
 import { TimelineSidebar } from "@/components/Timeline/TimelineSidebar";
+import { startAutosave } from "@/project/autosave";
+import { saveProject } from "@/project/saveProject";
+import { PROJECT_FILE_EXTENSION } from "@/project/types";
 import { useGalleryStore } from "@/store/useGalleryStore";
+
+const ExportDialog = lazy(() =>
+  import("@/components/Export/ExportDialog").then((module) => ({
+    default: module.ExportDialog,
+  }))
+);
 
 function App() {
   const [isMediaLibraryOpen, setIsMediaLibraryOpen] = useState(false);
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
-  const [isSaveDialogOpen, setIsSaveDialogOpen] = useState(false);
-  const [isLoadDialogOpen, setIsLoadDialogOpen] = useState(false);
+  const [isLoadDialogOpen, setIsLoadDialogOpen] = useState(
+    launchAction === "open"
+  );
   const [isLoadConfirmOpen, setIsLoadConfirmOpen] = useState(false);
-  const [launchedFile, setLaunchedFile] = useState<File | null>(null);
+  const [pendingProject, setPendingProject] =
+    useState<null | OpenedProjectFile>(null);
   const [initialSelectedPhotoIds, setInitialSelectedPhotoIds] = useState<
     string[]
   >([]);
 
-  const photos = useGalleryStore((state) => state.photos);
-  const hasExistingContent = Object.keys(photos).length > 0;
+  useDocumentTitle();
+  useUnsavedChangesWarning();
 
   useEffect(() => {
-    window.launchQueue?.setConsumer(async ({ files }) => {
-      if (files.length === 0) return;
-      setLaunchedFile(await files[0].getFile());
-      const hasPhotos =
-        Object.keys(useGalleryStore.getState().photos).length > 0;
-      if (hasPhotos) {
-        setIsLoadConfirmOpen(true);
-      } else {
-        setIsLoadDialogOpen(true);
-      }
-    });
+    void startAutosave({ fresh: launchAction !== null });
   }, []);
 
   const handleOpenMediaLibrary = () => {
@@ -44,26 +52,50 @@ function App() {
     setIsMediaLibraryOpen(true);
   };
 
-  const handleOpenMediaLibraryWithPhotos = (photoIds: string[]) => {
+  const handleOpenMediaLibraryWithPhotos = useCallback((photoIds: string[]) => {
     setInitialSelectedPhotoIds(photoIds);
     setIsMediaLibraryOpen(true);
-  };
+  }, []);
 
-  const handleExport = () => {
-    setIsExportDialogOpen(true);
-  };
-
-  const handleSaveProject = () => {
-    setIsSaveDialogOpen(true);
-  };
-
-  const handleLoadProject = () => {
-    if (hasExistingContent) {
+  const handleLoadProject = useCallback(() => {
+    const hasPhotos = Object.keys(useGalleryStore.getState().photos).length > 0;
+    if (hasPhotos) {
       setIsLoadConfirmOpen(true);
     } else {
       setIsLoadDialogOpen(true);
     }
-  };
+  }, []);
+
+  const handleSaveProject = useCallback(
+    ({ saveAs }: { saveAs: boolean }) => void saveProject({ saveAs }),
+    []
+  );
+
+  const handleLaunch = useCallback(
+    async (handles: readonly FileSystemFileHandle[]) => {
+      const projectHandle = handles.find((handle) =>
+        handle.name.toLowerCase().endsWith(PROJECT_FILE_EXTENSION)
+      );
+      if (projectHandle) {
+        setPendingProject({
+          file: await projectHandle.getFile(),
+          handle: projectHandle,
+        });
+        handleLoadProject();
+        return;
+      }
+
+      const files = await Promise.all(
+        handles.map((handle) => handle.getFile())
+      );
+      const photoIds = await useGalleryStore.getState().addPhotos(files);
+      if (photoIds.length > 0) handleOpenMediaLibraryWithPhotos(photoIds);
+    },
+    [handleLoadProject, handleOpenMediaLibraryWithPhotos]
+  );
+
+  useLaunchQueue(handleLaunch);
+  useShortcuts({ open: handleLoadProject, save: handleSaveProject });
 
   const handleConfirmLoad = () => {
     setIsLoadConfirmOpen(false);
@@ -73,10 +105,10 @@ function App() {
   return (
     <div className="flex h-screen flex-col">
       <Navbar
-        onExport={handleExport}
+        onExport={() => setIsExportDialogOpen(true)}
         onLoadProject={handleLoadProject}
         onOpenMediaLibrary={handleOpenMediaLibrary}
-        onSaveProject={handleSaveProject}
+        onSaveProject={() => handleSaveProject({ saveAs: false })}
       />
       <MainLayout
         editor={<SlideEditor />}
@@ -92,28 +124,23 @@ function App() {
         onOpenChange={setIsMediaLibraryOpen}
         open={isMediaLibraryOpen}
       />
-      <ExportDialog
-        onOpenChange={setIsExportDialogOpen}
-        open={isExportDialogOpen}
-      />
-      <ProjectDialog
-        mode="save"
-        onOpenChange={setIsSaveDialogOpen}
-        open={isSaveDialogOpen}
-      />
-      <ProjectDialog
-        mode="load"
+      {isExportDialogOpen && (
+        <Suspense>
+          <ExportDialog onOpenChange={setIsExportDialogOpen} open />
+        </Suspense>
+      )}
+      <LoadProjectDialog
         onOpenChange={(open) => {
           setIsLoadDialogOpen(open);
-          if (!open) setLaunchedFile(null);
+          if (!open) setPendingProject(null);
         }}
         open={isLoadDialogOpen}
-        pendingFile={launchedFile}
+        pendingFile={pendingProject}
       />
       <LoadConfirmDialog
         onCancel={() => {
           setIsLoadConfirmOpen(false);
-          setLaunchedFile(null);
+          setPendingProject(null);
         }}
         onConfirm={handleConfirmLoad}
         open={isLoadConfirmOpen}

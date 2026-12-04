@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from "react";
 
 import { COLLAGE_LAYOUTS } from "@/data/layouts";
+import { useDocumentStore } from "@/project/documentStore";
+import { downloadBlob } from "@/project/fileAccess";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 import type {
@@ -11,6 +13,10 @@ import type {
   ExportResolution,
 } from "./types";
 
+import {
+  notifyExportFinished,
+  requestExportNotifications,
+} from "./exportNotifications";
 import { FcpxmlExporter } from "./fcpxml/FcpxmlExporter";
 import { VideoExporter } from "./VideoExporter";
 
@@ -33,6 +39,17 @@ export function useExport() {
         return;
       }
 
+      if (format === "video") void requestExportNotifications();
+
+      const reportProgress = (next: ExportProgress) => {
+        setProgress(next);
+        const isRunning =
+          next.status === "rendering" || next.status === "encoding";
+        useDocumentStore.setState({
+          exportPercentage: isRunning ? next.percentage : null,
+        });
+      };
+
       setIsExporting(true);
       setProgress({
         currentFrame: 0,
@@ -54,7 +71,7 @@ export function useExport() {
           slides,
           photos,
           COLLAGE_LAYOUTS,
-          setProgress
+          reportProgress
         );
 
         const extension =
@@ -64,19 +81,19 @@ export function useExport() {
               ? "mp4"
               : "webm";
 
-        // Trigger download
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `gallery-video-${Date.now()}.${extension}`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        downloadBlob(blob, `gallery-video-${Date.now()}.${extension}`);
+        notifyExportFinished({
+          body:
+            format === "fcpxml"
+              ? "Your Final Cut Pro project is ready."
+              : "Your video is ready.",
+          succeeded: true,
+        });
       } catch (error) {
         const errorMessage =
           error instanceof Error ? error.message : "Unknown error";
         if (errorMessage !== "Export cancelled") {
+          notifyExportFinished({ body: errorMessage, succeeded: false });
           setProgress({
             currentFrame: 0,
             error: (error as Error).message,
@@ -87,6 +104,7 @@ export function useExport() {
           });
         }
       } finally {
+        useDocumentStore.setState({ exportPercentage: null });
         setIsExporting(false);
         exporterRef.current = null;
       }

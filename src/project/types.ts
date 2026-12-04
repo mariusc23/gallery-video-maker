@@ -1,5 +1,7 @@
 import type { Slide } from "@/types";
 
+export const PROJECT_FILE_EXTENSION = ".gallery";
+
 export interface ProjectFile {
   createdAt: string;
   photos: SerializedPhoto[];

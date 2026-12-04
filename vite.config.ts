@@ -18,10 +18,20 @@ export default defineConfig({
         description:
           "Make slideshow videos and Final Cut Pro projects from your photos.",
         display: "standalone",
+        display_override: ["window-controls-overlay"],
         file_handlers: [
           {
             accept: { "application/x-gallery-project": [".gallery"] },
-            action: "/",
+            action: "/?launch=file",
+          },
+          {
+            accept: {
+              "image/gif": [".gif"],
+              "image/jpeg": [".jpg", ".jpeg"],
+              "image/png": [".png"],
+              "image/webp": [".webp"],
+            },
+            action: "/?launch=file",
           },
         ],
         icons: [
@@ -37,6 +47,18 @@ export default defineConfig({
         launch_handler: { client_mode: "navigate-new" },
         name: "Gallery Video Maker",
         short_name: "Gallery Video",
+        shortcuts: [
+          {
+            icons: [{ sizes: "192x192", src: "pwa-192x192.png" }],
+            name: "New project",
+            url: "/?launch=new",
+          },
+          {
+            icons: [{ sizes: "192x192", src: "pwa-192x192.png" }],
+            name: "Open project…",
+            url: "/?launch=open",
+          },
+        ],
         theme_color: "#ffffff",
       },
       registerType: "prompt",
@@ -49,7 +71,7 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
 });

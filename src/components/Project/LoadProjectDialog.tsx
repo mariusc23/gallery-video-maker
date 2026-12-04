@@ -1,4 +1,4 @@
-import { CheckCircle2, FolderOpen, Loader2, Save, XCircle } from "lucide-react";
+import { CheckCircle2, FolderOpen, Loader2, XCircle } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -11,45 +11,44 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
-import {
-  PROJECT_FILE_EXTENSION,
-  type ProjectProgress,
-  useProject,
-} from "@/project/useProject";
+import { pickProjectToOpen, supportsFilePickers } from "@/project/fileAccess";
+import { PROJECT_FILE_EXTENSION } from "@/project/types";
+import { type ProjectProgress, useProject } from "@/project/useProject";
 
-interface ProjectDialogProps {
-  mode: "load" | "save";
-  onOpenChange: (open: boolean) => void;
-  open: boolean;
-  pendingFile?: File | null;
+export interface OpenedProjectFile {
+  file: File;
+  handle: FileSystemFileHandle | null;
 }
 
-export function ProjectDialog({
-  mode,
+interface LoadProjectDialogProps {
+  onOpenChange: (open: boolean) => void;
+  open: boolean;
+  pendingFile?: null | OpenedProjectFile;
+}
+
+export function LoadProjectDialog({
   onOpenChange,
   open,
   pendingFile,
-}: ProjectDialogProps) {
+}: LoadProjectDialogProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const loadedPendingFileRef = useRef<File | null>(null);
-  const {
-    canSave,
-    isProcessing,
-    loadProject,
-    progress,
-    resetProgress,
-    saveProject,
-  } = useProject();
+  const loadedPendingFileRef = useRef<null | OpenedProjectFile>(null);
+  const { isProcessing, loadProject, progress, resetProgress } = useProject();
 
   useEffect(() => {
     if (!open || !pendingFile) return;
     if (loadedPendingFileRef.current === pendingFile) return;
     loadedPendingFileRef.current = pendingFile;
-    void loadProject(pendingFile);
+    void loadProject(pendingFile.file, pendingFile.handle);
   }, [loadProject, open, pendingFile]);
 
-  const handleSave = async () => {
-    await saveProject();
+  const handleChooseFile = async () => {
+    if (!supportsFilePickers()) {
+      fileInputRef.current?.click();
+      return;
+    }
+    const handle = await pickProjectToOpen();
+    if (handle) await loadProject(await handle.getFile(), handle);
   };
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -57,7 +56,6 @@ export function ProjectDialog({
     if (file) {
       await loadProject(file);
     }
-    // Reset input so the same file can be selected again
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -74,61 +72,16 @@ export function ProjectDialog({
   const isError = progress?.status === "error";
   const showResults = isSuccess || isError;
 
-  if (mode === "save") {
-    return (
-      <Dialog onOpenChange={handleClose} open={open}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Save className="h-5 w-5" />
-              Save Project
-            </DialogTitle>
-            <DialogDescription>
-              Save your project as a single file with all images included
-            </DialogDescription>
-          </DialogHeader>
-
-          {!isProcessing && !showResults ? (
-            <>
-              <div className="text-muted-foreground py-4 text-center text-sm">
-                Your project will be saved as a {PROJECT_FILE_EXTENSION} file
-                that can be loaded later.
-              </div>
-              <DialogFooter>
-                <Button onClick={handleClose} variant="outline">
-                  Cancel
-                </Button>
-                <Button disabled={!canSave} onClick={handleSave}>
-                  Save Project
-                </Button>
-              </DialogFooter>
-            </>
-          ) : (
-            <>
-              <ProjectProgressDisplay progress={progress} />
-              {showResults && (
-                <DialogFooter>
-                  <Button onClick={handleClose}>Close</Button>
-                </DialogFooter>
-              )}
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
-    );
-  }
-
-  // Load mode
   return (
     <Dialog onOpenChange={handleClose} open={open}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FolderOpen className="h-5 w-5" />
-            Load Project
+            Open Project
           </DialogTitle>
           <DialogDescription>
-            Load a previously saved project file
+            Open a previously saved project file
           </DialogDescription>
         </DialogHeader>
 
@@ -142,15 +95,13 @@ export function ProjectDialog({
               type="file"
             />
             <div className="text-muted-foreground py-4 text-center text-sm">
-              Select a {PROJECT_FILE_EXTENSION} project file to load.
+              Select a {PROJECT_FILE_EXTENSION} project file to open.
             </div>
             <DialogFooter>
               <Button onClick={handleClose} variant="outline">
                 Cancel
               </Button>
-              <Button onClick={() => fileInputRef.current?.click()}>
-                Choose File
-              </Button>
+              <Button onClick={handleChooseFile}>Choose File</Button>
             </DialogFooter>
           </>
         ) : (
@@ -183,7 +134,6 @@ function ProjectProgressDisplay({
     deserializing: "Loading images...",
     error: "Operation failed",
     idle: "",
-    serializing: "Saving images...",
     success: "Complete!",
   };
 

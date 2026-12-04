@@ -1,7 +1,36 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#171717"/>
-  <rect x="96" y="136" width="196" height="240" rx="20" fill="#e5e5e5"/>
-  <rect x="308" y="136" width="108" height="112" rx="20" fill="#a3a3a3"/>
-  <rect x="308" y="264" width="108" height="112" rx="20" fill="#737373"/>
-  <path d="M168 210v92l76-46z" fill="#171717"/>
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#FF9A4D"/>
+    <stop offset=".5" stop-color="#F43F6E"/>
+    <stop offset="1" stop-color="#7C3AED"/>
+  </linearGradient>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#FFC27A"/>
+    <stop offset="1" stop-color="#FF7A59"/>
+  </linearGradient>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+    <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#3B0A45" flood-opacity=".35"/>
+  </filter>
+</defs>
+<rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<g>
+  <g filter="url(#shadow)">
+    <rect x="152" y="112" width="208" height="248" rx="24" fill="#fff" fill-opacity=".55" transform="translate(-26 4) rotate(-17 256 236)"/>
+    <rect x="152" y="112" width="208" height="248" rx="24" fill="#fff" fill-opacity=".8" transform="translate(28 2) rotate(13 256 236)"/>
+  </g>
+  <g transform="rotate(-4 256 262)" filter="url(#shadow)">
+    <rect x="140" y="128" width="232" height="272" rx="26" fill="#fff"/>
+    <clipPath id="photoClip"><rect x="160" y="148" width="192" height="180" rx="14"/></clipPath>
+    <g clip-path="url(#photoClip)">
+      <rect x="160" y="148" width="192" height="180" fill="url(#sky)"/>
+      <circle cx="306" cy="196" r="22" fill="#FFF4E0"/>
+      <path d="M160 300 L222 238 L268 280 L300 252 L352 300 V328 H160 Z" fill="#E11D63"/>
+      <path d="M160 316 L236 262 L300 316 L352 290 V328 H160 Z" fill="#9D1C8F"/>
+    </g>
+    <circle cx="256" cy="364" r="28" fill="#7C3AED"/>
+    <path d="M246 349 V379 L271 364 Z" fill="#fff"/>
+  </g>
+</g>
+
 </svg>

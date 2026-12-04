@@ -1,7 +1,5 @@
 import type { Photo } from "@/types";
 
-import { detectFaceCenter } from "./faceDetection";
-
 /**
  * Chunk an array into smaller arrays of specified size
  * @param array - The array to chunk
@@ -33,6 +31,7 @@ export async function createPhotoFromFile(file: File): Promise<Photo> {
     const thumbnail = await createThumbnail(img, 200);
 
     // Detect face center for smart cropping
+    const { detectFaceCenter } = await import("./faceDetection");
     const faceCenter = await detectFaceCenter(img);
 
     return {

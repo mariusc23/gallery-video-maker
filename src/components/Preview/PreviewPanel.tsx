@@ -1,23 +1,16 @@
-import type { PlayerRef } from "@remotion/player";
+import { lazy, Suspense } from "react";
 
-import { Player } from "@remotion/player";
-import { useEffect, useRef } from "react";
-
-import { VideoComposition } from "@/remotion/VideoComposition";
 import { useGalleryStore } from "@/store/useGalleryStore";
+
+const PreviewPlayer = lazy(() =>
+  import("./PreviewPlayer").then((module) => ({
+    default: module.PreviewPlayer,
+  }))
+);
 
 export function PreviewPanel() {
   const slides = useGalleryStore((state) => state.slides);
   const totalDuration = useGalleryStore((state) => state.getTotalDuration());
-  const playheadFrame = useGalleryStore((state) => state.playheadFrame);
-  const playerRef = useRef<PlayerRef>(null);
-
-  // Seek the player when playhead changes from timeline
-  useEffect(() => {
-    if (playerRef.current) {
-      playerRef.current.seekTo(playheadFrame);
-    }
-  }, [playheadFrame]);
 
   return (
     <div className="flex h-full flex-col p-4">
@@ -36,19 +29,9 @@ export function PreviewPanel() {
             when you add slides
           </div>
         ) : (
-          <Player
-            component={VideoComposition}
-            compositionHeight={1080}
-            compositionWidth={1920}
-            controls
-            durationInFrames={totalDuration || 90}
-            fps={30}
-            ref={playerRef}
-            style={{
-              maxHeight: "100%",
-              width: "100%",
-            }}
-          />
+          <Suspense>
+            <PreviewPlayer durationInFrames={totalDuration || 90} />
+          </Suspense>
         )}
       </div>
     </div>

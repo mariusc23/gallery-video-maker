@@ -10,6 +10,18 @@ export interface SerializeProgress {
   total: number;
 }
 
+export function serializePhoto(photo: Photo): SerializedPhoto {
+  return {
+    aspectRatio: photo.aspectRatio,
+    faceCenter: photo.faceCenter,
+    fileName: photo.file?.name || `${photo.id}.jpg`,
+    height: photo.height,
+    id: photo.id,
+    mimeType: photo.file?.type || "image/jpeg",
+    width: photo.width,
+  };
+}
+
 export async function serializeProject(
   photos: Record<string, Photo>,
   slides: Slide[],
@@ -100,16 +112,4 @@ function getExtension(mimeType: string): string {
     "image/webp": ".webp",
   };
   return extensions[mimeType] || ".jpg";
-}
-
-function serializePhoto(photo: Photo): SerializedPhoto {
-  return {
-    aspectRatio: photo.aspectRatio,
-    faceCenter: photo.faceCenter,
-    fileName: photo.file?.name || `${photo.id}.jpg`,
-    height: photo.height,
-    id: photo.id,
-    mimeType: photo.file?.type || "image/jpeg",
-    width: photo.width,
-  };
 }
