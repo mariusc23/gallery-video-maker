@@ -1,16 +1,20 @@
 import { GripVertical } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { type OpenedProjectFile } from "@/components/Project/LoadProjectDialog";
+import { RecentProjectsList } from "@/components/Project/RecentProjectsList";
 import { COLLAGE_LAYOUTS } from "@/data/layouts";
 import { cn } from "@/lib/utils";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 interface TimelineSidebarProps {
   onOpenMediaLibraryWithPhotos?: (photoIds: string[]) => void;
+  onOpenRecentProject: (project: OpenedProjectFile) => void;
 }
 
 export function TimelineSidebar({
   onOpenMediaLibraryWithPhotos,
+  onOpenRecentProject,
 }: TimelineSidebarProps) {
   const slides = useGalleryStore((state) => state.slides);
   const currentSlideId = useGalleryStore((state) => state.currentSlideId);
@@ -181,10 +185,13 @@ export function TimelineSidebar({
 
       <div className="flex-1 space-y-2">
         {slides.length === 0 ? (
-          <div className="text-muted-foreground py-8 text-center text-sm">
-            No slides yet.
-            <br />
-            Upload photos to get started.
+          <div className="space-y-6">
+            <div className="text-muted-foreground py-8 text-center text-sm">
+              No slides yet.
+              <br />
+              Upload photos to get started.
+            </div>
+            <RecentProjectsList onOpen={onOpenRecentProject} />
           </div>
         ) : (
           <div className="space-y-2">

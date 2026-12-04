@@ -15,6 +15,8 @@ import { pickProjectToOpen, supportsFilePickers } from "@/project/fileAccess";
 import { PROJECT_FILE_EXTENSION } from "@/project/types";
 import { type ProjectProgress, useProject } from "@/project/useProject";
 
+import { RecentProjectsList } from "./RecentProjectsList";
+
 export interface OpenedProjectFile {
   file: File;
   handle: FileSystemFileHandle | null;
@@ -93,6 +95,9 @@ export function LoadProjectDialog({
               onChange={handleFileSelect}
               ref={fileInputRef}
               type="file"
+            />
+            <RecentProjectsList
+              onOpen={({ file, handle }) => loadProject(file, handle)}
             />
             <div className="text-muted-foreground py-4 text-center text-sm">
               Select a {PROJECT_FILE_EXTENSION} project file to open.

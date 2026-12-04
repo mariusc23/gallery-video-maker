@@ -1,9 +1,11 @@
 import type { Photo, Slide } from "@/types";
 
+import { replaceDocument } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 import type { SerializedPhoto } from "./types";
 
+import { deleteValue, getValue, setValue } from "./db";
 import { useDocumentStore } from "./documentStore";
 import { serializePhoto } from "./serialize";
 
@@ -14,8 +16,6 @@ const LOCK_PREFIX = "gallery-session:";
 const SESSION_ID_KEY = "gallery-session-id";
 const WRITE_DELAY_MS = 800;
 const MAX_KEPT_SESSIONS = 5;
-const HANDLE_DB = "gallery-video-maker";
-const HANDLE_STORE = "fileHandles";
 
 interface ClaimedSession {
   data: null | SessionFile;
@@ -98,16 +98,6 @@ async function claimSession(
   return { data: null, dir, id };
 }
 
-async function deleteHandle(id: string): Promise<void> {
-  const db = await openHandleDb();
-  await requestToPromise(
-    db
-      .transaction(HANDLE_STORE, "readwrite")
-      .objectStore(HANDLE_STORE)
-      .delete(id)
-  );
-}
-
 function emptySession(): SessionFile {
   return {
     fileName: null,
@@ -137,21 +127,6 @@ async function listSessions(sessionsDir: FileSystemDirectoryHandle) {
   return sessions;
 }
 
-async function loadHandle(id: string): Promise<FileSystemFileHandle | null> {
-  const db = await openHandleDb();
-  const handle = await requestToPromise(
-    db.transaction(HANDLE_STORE).objectStore(HANDLE_STORE).get(id)
-  );
-  return (handle as FileSystemFileHandle | undefined) ?? null;
-}
-
-function openHandleDb(): Promise<IDBDatabase> {
-  const request = indexedDB.open(HANDLE_DB, 1);
-  request.onupgradeneeded = () =>
-    request.result.createObjectStore(HANDLE_STORE);
-  return requestToPromise(request);
-}
-
 async function pruneSessions(
   sessionsDir: FileSystemDirectoryHandle,
   ownId: string
@@ -166,7 +141,7 @@ async function pruneSessions(
   for (const { id } of orphans) {
     if (kept.some((session) => session.id === id)) continue;
     await sessionsDir.removeEntry(id, { recursive: true }).catch(() => {});
-    await deleteHandle(id).catch(() => {});
+    await deleteValue(id).catch(() => {});
   }
 }
 
@@ -180,13 +155,6 @@ async function readSessionFile(
   } catch {
     return null;
   }
-}
-
-function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
 }
 
 async function restoreSession({ data, dir, id }: ClaimedSession) {
@@ -215,33 +183,14 @@ async function restoreSession({ data, dir, id }: ClaimedSession) {
     }
   }
 
-  useGalleryStore.setState({
-    currentSlideId: null,
-    photos,
-    playheadFrame: 0,
-    selectedSlideIds: new Set(),
-    slides: data.slides,
-  });
-  useDocumentStore.setState({
-    fileHandle: await loadHandle(id).catch(() => null),
+  const fileHandle =
+    (await getValue<FileSystemFileHandle>(id).catch(() => undefined)) ?? null;
+  replaceDocument({ photos, slides: data.slides });
+  useDocumentStore.getState().markRestored({
+    fileHandle,
     fileName: data.fileName,
-    isAutosaveCurrent: true,
     isDirty: data.isDirty,
   });
-}
-
-async function storeHandle(
-  id: string,
-  handle: FileSystemFileHandle | null
-): Promise<void> {
-  if (!handle) return deleteHandle(id);
-  const db = await openHandleDb();
-  await requestToPromise(
-    db
-      .transaction(HANDLE_STORE, "readwrite")
-      .objectStore(HANDLE_STORE)
-      .put(handle, id)
-  );
 }
 
 function tryHoldLock(id: string): Promise<boolean> {
@@ -297,7 +246,11 @@ async function watchSession({ dir, id }: ClaimedSession): Promise<void> {
     await writeFile(dir, SESSION_FILE, JSON.stringify(session));
 
     if (document.fileHandle !== savedHandle) {
-      await storeHandle(id, document.fileHandle);
+      if (document.fileHandle) {
+        await setValue(id, document.fileHandle);
+      } else {
+        await deleteValue(id);
+      }
       savedHandle = document.fileHandle;
     }
     if (!persistenceRequested && session.photos.length > 0) {

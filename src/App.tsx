@@ -3,7 +3,9 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { launchAction } from "@/app/launch";
 import { useDocumentTitle } from "@/app/useDocumentTitle";
 import { useLaunchQueue } from "@/app/useLaunchQueue";
+import { useRecentProjectsSync } from "@/app/useRecentProjectsSync";
 import { useShortcuts } from "@/app/useShortcuts";
+import { useUndoShortcuts } from "@/app/useUndoShortcuts";
 import { useUnsavedChangesWarning } from "@/app/useUnsavedChangesWarning";
 import { SlideEditor } from "@/components/Editor/SlideEditor";
 import { MainLayout } from "@/components/Layout/MainLayout";
@@ -42,6 +44,8 @@ function App() {
 
   useDocumentTitle();
   useUnsavedChangesWarning();
+  useRecentProjectsSync();
+  useUndoShortcuts();
 
   useEffect(() => {
     void startAutosave({ fresh: launchAction !== null });
@@ -94,6 +98,14 @@ function App() {
     [handleLoadProject, handleOpenMediaLibraryWithPhotos]
   );
 
+  const handleOpenRecentProject = useCallback(
+    (project: OpenedProjectFile) => {
+      setPendingProject(project);
+      handleLoadProject();
+    },
+    [handleLoadProject]
+  );
+
   useLaunchQueue(handleLaunch);
   useShortcuts({ open: handleLoadProject, save: handleSaveProject });
 
@@ -116,6 +128,7 @@ function App() {
         timeline={
           <TimelineSidebar
             onOpenMediaLibraryWithPhotos={handleOpenMediaLibraryWithPhotos}
+            onOpenRecentProject={handleOpenRecentProject}
           />
         }
       />

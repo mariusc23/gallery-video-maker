@@ -1,9 +1,10 @@
-import { Download, FolderOpen, Images, Save } from "lucide-react";
+import { Download, FolderOpen, Images, Redo2, Save, Undo2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { UpdateButton } from "@/components/UpdateButton";
 import { documentDisplayName, useDocumentStore } from "@/project/documentStore";
+import { redo, undo, useHistoryStore } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 interface NavbarProps {
@@ -73,6 +74,7 @@ export function Navbar({
 
         <div className="ml-auto flex gap-2">
           <UpdateButton />
+          <HistoryButtons />
           <Button
             onClick={onLoadProject}
             size="sm"
@@ -103,5 +105,39 @@ export function Navbar({
         </div>
       </div>
     </nav>
+  );
+}
+
+function HistoryButtons() {
+  const undoLabel = useHistoryStore((state) => state.undoLabel);
+  const redoLabel = useHistoryStore((state) => state.redoLabel);
+  const undoTitle = undoLabel ? `Undo ${undoLabel} (⌘Z)` : "Nothing to undo";
+  const redoTitle = redoLabel ? `Redo ${redoLabel} (⇧⌘Z)` : "Nothing to redo";
+
+  return (
+    <div className="flex">
+      <span title={undoTitle}>
+        <Button
+          aria-label={undoTitle}
+          disabled={!undoLabel}
+          onClick={undo}
+          size="icon"
+          variant="ghost"
+        >
+          <Undo2 className="h-4 w-4" />
+        </Button>
+      </span>
+      <span title={redoTitle}>
+        <Button
+          aria-label={redoTitle}
+          disabled={!redoLabel}
+          onClick={redo}
+          size="icon"
+          variant="ghost"
+        >
+          <Redo2 className="h-4 w-4" />
+        </Button>
+      </span>
+    </div>
   );
 }

@@ -12,6 +12,7 @@ import {
   supportsFilePickers,
   writeBlob,
 } from "./fileAccess";
+import { rememberRecentProject } from "./recentProjects";
 import { serializeProject } from "./serialize";
 import { PROJECT_FILE_EXTENSION } from "./types";
 
@@ -47,13 +48,15 @@ export async function saveProject({ saveAs }: { saveAs: boolean }) {
       downloadBlob(blob, suggestedName);
     }
 
-    const current = useGalleryStore.getState();
-    useDocumentStore.setState({
-      fileHandle: handle,
-      fileName: handle?.name ?? suggestedName,
-      isDirty: current.photos !== photos || current.slides !== slides,
-      saveStatus: { state: "idle" },
-    });
+    if (handle) {
+      rememberRecentProject(handle).catch((error) =>
+        console.warn("Could not update recent projects", error)
+      );
+    }
+
+    useDocumentStore
+      .getState()
+      .markSaved({ photos, slides }, handle?.name ?? suggestedName, handle);
   } catch (error) {
     setStatus({
       error: error instanceof Error ? error.message : "Save failed",

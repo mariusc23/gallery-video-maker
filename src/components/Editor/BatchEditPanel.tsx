@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { COLLAGE_LAYOUTS } from "@/data/layouts";
+import { recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 interface BatchUpdates {
@@ -66,25 +67,19 @@ export function BatchEditPanel() {
       updates.transition = { duration: 15, type: transition };
     }
 
-    // Apply layout change with photo redistribution
-    if (layoutId !== null) {
-      const slideIdsArray = Array.from(selectedSlideIds);
+    recordChange("Edit slides", () => {
+      if (layoutId !== null) {
+        batchChangeLayout(Array.from(selectedSlideIds), layoutId);
+      }
+      const editedSlideIds = useGalleryStore.getState().selectedSlideIds;
+      if (Object.keys(updates).length > 0) {
+        batchUpdateSlides(Array.from(editedSlideIds), updates);
+      }
+    });
 
-      // Use the new batch change layout method that redistributes photos
-      batchChangeLayout(slideIdsArray, layoutId);
-
-      // Note: batchChangeLayout already handles duration/transition from the template slide
-      // No need to apply updates separately for layout changes
-    } else {
-      // Apply updates without layout change
-      batchUpdateSlides(Array.from(selectedSlideIds), updates);
-    }
-
-    // Reset form
     setDuration(null);
     setTransition(null);
     setLayoutId(null);
-    clearSelection();
   };
 
   const handleCancel = () => {

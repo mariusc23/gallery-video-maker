@@ -1,10 +1,10 @@
 import { useCallback, useState } from "react";
 
-import { useGalleryStore } from "@/store/useGalleryStore";
-import { revokePhotoUrls } from "@/utils/photoUtils";
+import { replaceDocument } from "@/store/history";
 
 import { deserializeProject } from "./deserialize";
 import { useDocumentStore } from "./documentStore";
+import { rememberRecentProject } from "./recentProjects";
 
 export interface ProjectProgress {
   current: number;
@@ -41,15 +41,13 @@ export function useProject() {
             });
           });
 
-        revokePhotoUrls(Object.values(useGalleryStore.getState().photos));
-        useGalleryStore.setState({
-          currentSlideId: null,
-          photos: newPhotos,
-          playheadFrame: 0,
-          selectedSlideIds: new Set(),
-          slides: newSlides,
-        });
+        replaceDocument({ photos: newPhotos, slides: newSlides });
         useDocumentStore.getState().markOpened(file.name, handle);
+        if (handle) {
+          rememberRecentProject(handle).catch((error) =>
+            console.warn("Could not update recent projects", error)
+          );
+        }
 
         setProgress({
           current: Object.keys(newPhotos).length,

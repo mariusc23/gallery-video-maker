@@ -40,6 +40,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { COLLAGE_LAYOUTS } from "@/data/layouts";
 import { cn } from "@/lib/utils";
+import { beginPointerGesture, recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { DEFAULT_SLOT_CROP } from "@/types";
 import { getSlotCropConfig } from "@/utils/cropUtils";
@@ -106,16 +107,26 @@ export function SlideEditor() {
 
   const handleDurationChange = (value: number[]) => {
     const newDuration = value[0] * 30; // Convert seconds to frames
-    updateSlide(currentSlide.id, { duration: newDuration });
+    recordChange(
+      "Change duration",
+      () => updateSlide(currentSlide.id, { duration: newDuration }),
+      { mergeKey: `duration:${currentSlide.id}` }
+    );
   };
 
   const handleTransitionChange = (value: TransitionType) => {
-    updateSlide(currentSlide.id, {
-      transition: { ...currentSlide.transition, type: value },
-    });
+    recordChange("Change transition", () =>
+      updateSlide(currentSlide.id, {
+        transition: { ...currentSlide.transition, type: value },
+      })
+    );
   };
 
   const handleLayoutChange = (value: string) => {
+    recordChange("Change layout", () => changeLayout(value));
+  };
+
+  const changeLayout = (value: string) => {
     const newLayout = COLLAGE_LAYOUTS.find((l) => l.id === value);
     if (!newLayout) return;
 
@@ -151,8 +162,13 @@ export function SlideEditor() {
   const handleSelectPhoto = (photoId: string) => {
     if (photoPickerSlotIndex !== null) {
       const newPhotoIds = [...currentSlide.photoIds];
+      const label = newPhotoIds[photoPickerSlotIndex]
+        ? "Replace photo"
+        : "Add photo";
       newPhotoIds[photoPickerSlotIndex] = photoId;
-      updateSlide(currentSlide.id, { photoIds: newPhotoIds });
+      recordChange(label, () =>
+        updateSlide(currentSlide.id, { photoIds: newPhotoIds })
+      );
     }
     setPhotoPickerOpen(false);
     setPhotoPickerSlotIndex(null);
@@ -161,15 +177,18 @@ export function SlideEditor() {
   const handleRemovePhoto = (slotIndex: number) => {
     const newPhotoIds = [...currentSlide.photoIds];
     newPhotoIds[slotIndex] = "";
-    // Also reset crop config for this slot
-    updateSlotCrop(currentSlide.id, slotIndex, DEFAULT_SLOT_CROP);
-    updateSlide(currentSlide.id, { photoIds: newPhotoIds });
+    recordChange("Remove photo from slide", () => {
+      updateSlotCrop(currentSlide.id, slotIndex, DEFAULT_SLOT_CROP);
+      updateSlide(currentSlide.id, { photoIds: newPhotoIds });
+    });
   };
 
   const handleToggleObjectFit = (slotIndex: number) => {
     const currentConfig = getSlotCropConfig(currentSlide.slotCrops, slotIndex);
     const newFit = currentConfig.objectFit === "cover" ? "contain" : "cover";
-    updateSlotCrop(currentSlide.id, slotIndex, { objectFit: newFit });
+    recordChange("Change fit", () =>
+      updateSlotCrop(currentSlide.id, slotIndex, { objectFit: newFit })
+    );
   };
 
   const handleOpenCropEditor = (slotIndex: number) => {
@@ -226,10 +245,12 @@ export function SlideEditor() {
       newSlotCrops[sourceIndex] = newSlotCrops[targetIndex];
       newSlotCrops[targetIndex] = tempCrop;
 
-      updateSlide(currentSlide.id, {
-        photoIds: newPhotoIds,
-        slotCrops: newSlotCrops,
-      });
+      recordChange("Swap photos", () =>
+        updateSlide(currentSlide.id, {
+          photoIds: newPhotoIds,
+          slotCrops: newSlotCrops,
+        })
+      );
     }
 
     setDraggedPhotoIndex(null);
@@ -423,6 +444,7 @@ export function SlideEditor() {
         <Slider
           max={10}
           min={1}
+          onPointerDown={() => beginPointerGesture("Change duration")}
           onValueChange={handleDurationChange}
           step={0.5}
           value={[durationInSeconds]}

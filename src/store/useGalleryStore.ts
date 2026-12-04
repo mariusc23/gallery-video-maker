@@ -5,13 +5,11 @@ import type { LayoutSlot, Photo, Slide, SlotCropConfig } from "@/types";
 import { COLLAGE_LAYOUTS } from "@/data/layouts";
 import { DEFAULT_SLOT_CROP } from "@/types";
 import { calculateFaceCropOffset } from "@/utils/cropUtils";
-import {
-  createPhotoFromFile,
-  generateId,
-  revokePhotoUrls,
-} from "@/utils/photoUtils";
+import { createPhotoFromFile, generateId } from "@/utils/photoUtils";
 
-interface GalleryStore {
+import { connectHistory, recordChange } from "./history";
+
+export interface GalleryStore {
   // Photo actions
   addPhotos: (files: File[]) => Promise<string[]>;
   addPhotosToSelectedSlides: (photoIds: string[]) => void;
@@ -127,134 +125,151 @@ export const useGalleryStore = create<GalleryStore>((set, get) => ({
       set({ uploadProgress: { completed: i + 1, total: uniqueFiles.length } });
     }
 
-    set((state) => {
-      const photos = { ...state.photos };
-      newPhotos.forEach((photo) => {
-        photos[photo.id] = photo;
-      });
-      return { photos, uploadProgress: null };
-    });
+    if (newPhotos.length === 0) {
+      set({ uploadProgress: null });
+      return [];
+    }
+
+    recordChange(newPhotos.length === 1 ? "Add photo" : "Add photos", () =>
+      set((state) => {
+        const photos = { ...state.photos };
+        newPhotos.forEach((photo) => {
+          photos[photo.id] = photo;
+        });
+        return { photos, uploadProgress: null };
+      })
+    );
 
     // Return the IDs of newly added photos
     return newPhotos.map((photo) => photo.id);
   },
   addPhotosToSelectedSlides: (photoIds: string[]) => {
-    set((state) => {
-      const { selectedSlideIds, slides } = state;
-      if (selectedSlideIds.size === 0 || photoIds.length === 0) {
-        return state;
-      }
-
-      const selectedSlides = slides.filter((s) => selectedSlideIds.has(s.id));
-      const updatedSlides = [...slides];
-
-      selectedSlides.forEach((slide) => {
-        const slideIndex = updatedSlides.findIndex((s) => s.id === slide.id);
-        if (slideIndex === -1) return;
-
-        // Add photos to slide, replacing empty slots first
-        const currentPhotoIds = [...slide.photoIds];
-        let photoIndex = 0;
-
-        // Fill empty slots first
-        for (
-          let i = 0;
-          i < currentPhotoIds.length && photoIndex < photoIds.length;
-          i++
-        ) {
-          if (!currentPhotoIds[i] || currentPhotoIds[i] === "") {
-            currentPhotoIds[i] = photoIds[photoIndex];
-            photoIndex++;
-          }
+    recordChange("Add photos to slides", () =>
+      set((state) => {
+        const { selectedSlideIds, slides } = state;
+        if (selectedSlideIds.size === 0 || photoIds.length === 0) {
+          return state;
         }
 
-        updatedSlides[slideIndex] = {
-          ...slide,
-          photoIds: currentPhotoIds,
-        };
-      });
+        const selectedSlides = slides.filter((s) => selectedSlideIds.has(s.id));
+        const updatedSlides = [...slides];
 
-      return { slides: updatedSlides };
-    });
+        selectedSlides.forEach((slide) => {
+          const slideIndex = updatedSlides.findIndex((s) => s.id === slide.id);
+          if (slideIndex === -1) return;
+
+          // Add photos to slide, replacing empty slots first
+          const currentPhotoIds = [...slide.photoIds];
+          let photoIndex = 0;
+
+          // Fill empty slots first
+          for (
+            let i = 0;
+            i < currentPhotoIds.length && photoIndex < photoIds.length;
+            i++
+          ) {
+            if (!currentPhotoIds[i] || currentPhotoIds[i] === "") {
+              currentPhotoIds[i] = photoIds[photoIndex];
+              photoIndex++;
+            }
+          }
+
+          updatedSlides[slideIndex] = {
+            ...slide,
+            photoIds: currentPhotoIds,
+          };
+        });
+
+        return { slides: updatedSlides };
+      })
+    );
   },
   batchChangeLayout: (slideIds: string[], newLayoutId: string) => {
-    set((state) => {
-      const { slides } = state;
-      const newLayout = COLLAGE_LAYOUTS.find((l) => l.id === newLayoutId);
-      if (!newLayout) {
-        console.error("Layout not found:", newLayoutId);
-        return state;
-      }
-
-      // Get selected slides
-      const selectedSlides = slides.filter((s) => slideIds.includes(s.id));
-
-      if (selectedSlides.length === 0) {
-        return state;
-      }
-
-      // Collect all photos from selected slides (excluding empty slots)
-      const allPhotos: string[] = [];
-      selectedSlides.forEach((slide) => {
-        slide.photoIds.forEach((photoId) => {
-          if (photoId && photoId !== "") {
-            allPhotos.push(photoId);
-          }
-        });
-      });
-
-      // Create new slides with redistributed photos
-      const newSlides: Slide[] = [];
-      let photoIndex = 0;
-
-      // Keep creating slides until we run out of photos
-      while (photoIndex < allPhotos.length) {
-        const photoIds: string[] = [];
-
-        // Fill this slide with photos
-        for (let i = 0; i < newLayout.photoCount; i++) {
-          if (photoIndex < allPhotos.length) {
-            photoIds.push(allPhotos[photoIndex]);
-            photoIndex++;
-          } else {
-            // Fill remaining slots with empty strings
-            photoIds.push("");
-          }
+    recordChange("Change layout", () =>
+      set((state) => {
+        const { slides } = state;
+        const newLayout = COLLAGE_LAYOUTS.find((l) => l.id === newLayoutId);
+        if (!newLayout) {
+          console.error("Layout not found:", newLayoutId);
+          return state;
         }
 
-        // Use properties from the first selected slide as template
-        const templateSlide = selectedSlides[0];
-        newSlides.push({
-          duration: templateSlide.duration,
-          id: generateId(),
-          layoutId: newLayoutId,
-          photoIds,
-          transition: templateSlide.transition,
+        // Get selected slides
+        const selectedSlides = slides.filter((s) => slideIds.includes(s.id));
+
+        if (selectedSlides.length === 0) {
+          return state;
+        }
+
+        // Collect all photos from selected slides (excluding empty slots)
+        const allPhotos: string[] = [];
+        selectedSlides.forEach((slide) => {
+          slide.photoIds.forEach((photoId) => {
+            if (photoId && photoId !== "") {
+              allPhotos.push(photoId);
+            }
+          });
         });
-      }
 
-      // Replace selected slides with new slides in the timeline
-      // Find the index of the first selected slide
-      const firstSelectedIndex = slides.findIndex((s) =>
-        slideIds.includes(s.id)
-      );
+        // Create new slides with redistributed photos
+        const newSlides: Slide[] = [];
+        let photoIndex = 0;
 
-      // Remove all selected slides and insert new ones at the first position
-      const updatedSlides = slides.filter((s) => !slideIds.includes(s.id));
-      updatedSlides.splice(firstSelectedIndex, 0, ...newSlides);
+        // Keep creating slides until we run out of photos
+        while (photoIndex < allPhotos.length) {
+          const photoIds: string[] = [];
 
-      return { slides: updatedSlides };
-    });
+          // Fill this slide with photos
+          for (let i = 0; i < newLayout.photoCount; i++) {
+            if (photoIndex < allPhotos.length) {
+              photoIds.push(allPhotos[photoIndex]);
+              photoIndex++;
+            } else {
+              // Fill remaining slots with empty strings
+              photoIds.push("");
+            }
+          }
+
+          // Use properties from the first selected slide as template
+          const templateSlide = selectedSlides[0];
+          newSlides.push({
+            duration: templateSlide.duration,
+            id: generateId(),
+            layoutId: newLayoutId,
+            photoIds,
+            transition: templateSlide.transition,
+          });
+        }
+
+        // Replace selected slides with new slides in the timeline
+        // Find the index of the first selected slide
+        const firstSelectedIndex = slides.findIndex((s) =>
+          slideIds.includes(s.id)
+        );
+
+        // Remove all selected slides and insert new ones at the first position
+        const updatedSlides = slides.filter((s) => !slideIds.includes(s.id));
+        updatedSlides.splice(firstSelectedIndex, 0, ...newSlides);
+
+        return {
+          currentSlideId: newSlides[0]?.id ?? null,
+          selectedSlideIds: new Set(newSlides.map((slide) => slide.id)),
+          slides: updatedSlides,
+        };
+      })
+    );
   },
   // Batch actions
   batchUpdateSlides: (slideIds: string[], updates) => {
-    set((state) => ({
-      slides: state.slides.map((slide) =>
-        slideIds.includes(slide.id)
-          ? ({ ...slide, ...updates } as Slide)
-          : slide
-      ),
-    }));
+    recordChange("Edit slides", () =>
+      set((state) => ({
+        slides: state.slides.map((slide) =>
+          slideIds.includes(slide.id)
+            ? ({ ...slide, ...updates } as Slide)
+            : slide
+        ),
+      }))
+    );
   },
   clearSelection: () => {
     set({ currentSlideId: null, selectedSlideIds: new Set() });
@@ -327,9 +342,13 @@ export const useGalleryStore = create<GalleryStore>((set, get) => ({
       }
     }
 
-    set((state) => ({
-      slides: [...state.slides, ...newSlides],
-    }));
+    recordChange(
+      newSlides.length === 1 ? "Create slide" : "Create slides",
+      () =>
+        set((state) => ({
+          slides: [...state.slides, ...newSlides],
+        }))
+    );
   },
   // Slide actions
   createSlidesFromPhotos: (photoIds: string[], layoutId?: string) => {
@@ -377,29 +396,35 @@ export const useGalleryStore = create<GalleryStore>((set, get) => ({
       newSlides.push(slide);
     });
 
-    set((state) => ({
-      slides: [...state.slides, ...newSlides],
-    }));
+    recordChange(
+      newSlides.length === 1 ? "Create slide" : "Create slides",
+      () =>
+        set((state) => ({
+          slides: [...state.slides, ...newSlides],
+        }))
+    );
   },
 
   currentSlideId: null,
 
   deleteSlides: (slideIds: string[]) => {
-    set((state) => {
-      const slides = state.slides.filter(
-        (slide) => !slideIds.includes(slide.id)
-      );
-      const selectedSlideIds = new Set(
-        Array.from(state.selectedSlideIds).filter(
-          (id) => !slideIds.includes(id)
-        )
-      );
-      const currentSlideId = slideIds.includes(state.currentSlideId ?? "")
-        ? null
-        : state.currentSlideId;
+    recordChange(slideIds.length === 1 ? "Delete slide" : "Delete slides", () =>
+      set((state) => {
+        const slides = state.slides.filter(
+          (slide) => !slideIds.includes(slide.id)
+        );
+        const selectedSlideIds = new Set(
+          Array.from(state.selectedSlideIds).filter(
+            (id) => !slideIds.includes(id)
+          )
+        );
+        const currentSlideId = slideIds.includes(state.currentSlideId ?? "")
+          ? null
+          : state.currentSlideId;
 
-      return { currentSlideId, selectedSlideIds, slides };
-    });
+        return { currentSlideId, selectedSlideIds, slides };
+      })
+    );
   },
 
   fps: 30,
@@ -436,80 +461,79 @@ export const useGalleryStore = create<GalleryStore>((set, get) => ({
   playheadFrame: 0,
 
   removePhotos: (photoIds: string[]) => {
-    set((state) => {
-      const photos = { ...state.photos };
-      const photosToRevoke: Photo[] = [];
-
-      photoIds.forEach((id) => {
-        if (photos[id]) {
-          photosToRevoke.push(photos[id]);
+    recordChange(photoIds.length === 1 ? "Remove photo" : "Remove photos", () =>
+      set((state) => {
+        const photos = { ...state.photos };
+        photoIds.forEach((id) => {
           delete photos[id];
-        }
-      });
+        });
 
-      // Revoke Object URLs to prevent memory leaks
-      revokePhotoUrls(photosToRevoke);
+        // Remove slides that use these photos (keep slides that still have some photos)
+        const slides = state.slides.filter((slide) => {
+          return !slide.photoIds.every(
+            (id) => photoIds.includes(id) || !id || id === ""
+          );
+        });
 
-      // Remove slides that use these photos (keep slides that still have some photos)
-      const slides = state.slides.filter((slide) => {
-        return !slide.photoIds.every(
-          (id) => photoIds.includes(id) || !id || id === ""
-        );
-      });
-
-      return { photos, slides };
-    });
+        return { photos, slides };
+      })
+    );
   },
 
   reorderSelectedSlides: (targetIndex: number) => {
-    set((state) => {
-      const { selectedSlideIds, slides } = state;
-      if (selectedSlideIds.size === 0) return state;
+    recordChange("Move slides", () =>
+      set((state) => {
+        const { selectedSlideIds, slides } = state;
+        if (selectedSlideIds.size === 0) return state;
 
-      // Separate selected and non-selected slides, preserving their relative order
-      const selectedSlides: typeof slides = [];
-      const nonSelectedSlides: typeof slides = [];
+        // Separate selected and non-selected slides, preserving their relative order
+        const selectedSlides: typeof slides = [];
+        const nonSelectedSlides: typeof slides = [];
 
-      slides.forEach((slide) => {
-        if (selectedSlideIds.has(slide.id)) {
-          selectedSlides.push(slide);
-        } else {
-          nonSelectedSlides.push(slide);
+        slides.forEach((slide) => {
+          if (selectedSlideIds.has(slide.id)) {
+            selectedSlides.push(slide);
+          } else {
+            nonSelectedSlides.push(slide);
+          }
+        });
+
+        // Find how many non-selected slides come before the target
+        let insertPosition = 0;
+        let slidesBeforeTarget = 0;
+        for (
+          let i = 0;
+          i < slides.length && slidesBeforeTarget < targetIndex;
+          i++
+        ) {
+          if (!selectedSlideIds.has(slides[i].id)) {
+            insertPosition++;
+          }
+          slidesBeforeTarget++;
         }
-      });
 
-      // Find how many non-selected slides come before the target
-      let insertPosition = 0;
-      let slidesBeforeTarget = 0;
-      for (
-        let i = 0;
-        i < slides.length && slidesBeforeTarget < targetIndex;
-        i++
-      ) {
-        if (!selectedSlideIds.has(slides[i].id)) {
-          insertPosition++;
-        }
-        slidesBeforeTarget++;
-      }
+        // Clamp insert position
+        insertPosition = Math.min(insertPosition, nonSelectedSlides.length);
 
-      // Clamp insert position
-      insertPosition = Math.min(insertPosition, nonSelectedSlides.length);
+        // Insert selected slides at the target position
+        const newSlides = [...nonSelectedSlides];
+        newSlides.splice(insertPosition, 0, ...selectedSlides);
 
-      // Insert selected slides at the target position
-      const newSlides = [...nonSelectedSlides];
-      newSlides.splice(insertPosition, 0, ...selectedSlides);
-
-      return { slides: newSlides };
-    });
+        return { slides: newSlides };
+      })
+    );
   },
 
   reorderSlides: (oldIndex: number, newIndex: number) => {
-    set((state) => {
-      const slides = [...state.slides];
-      const [movedSlide] = slides.splice(oldIndex, 1);
-      slides.splice(newIndex, 0, movedSlide);
-      return { slides };
-    });
+    if (oldIndex === newIndex) return;
+    recordChange("Move slide", () =>
+      set((state) => {
+        const slides = [...state.slides];
+        const [movedSlide] = slides.splice(oldIndex, 1);
+        slides.splice(newIndex, 0, movedSlide);
+        return { slides };
+      })
+    );
   },
 
   selectAllSlides: () => {
@@ -614,11 +638,13 @@ export const useGalleryStore = create<GalleryStore>((set, get) => ({
   },
 
   updateSlide: (slideId: string, updates: Partial<Slide>) => {
-    set((state) => ({
-      slides: state.slides.map((slide) =>
-        slide.id === slideId ? ({ ...slide, ...updates } as Slide) : slide
-      ),
-    }));
+    recordChange("Edit slide", () =>
+      set((state) => ({
+        slides: state.slides.map((slide) =>
+          slide.id === slideId ? ({ ...slide, ...updates } as Slide) : slide
+        ),
+      }))
+    );
   },
 
   updateSlotCrop: (
@@ -626,29 +652,33 @@ export const useGalleryStore = create<GalleryStore>((set, get) => ({
     slotIndex: number,
     cropUpdates: Partial<SlotCropConfig>
   ) => {
-    set((state) => ({
-      slides: state.slides.map((slide) => {
-        if (slide.id !== slideId) return slide;
+    recordChange("Adjust crop", () =>
+      set((state) => ({
+        slides: state.slides.map((slide) => {
+          if (slide.id !== slideId) return slide;
 
-        // Initialize slotCrops array if needed
-        const slotCrops = slide.slotCrops
-          ? [...slide.slotCrops]
-          : Array(slide.photoIds.length)
-              .fill(null)
-              .map(() => ({ ...DEFAULT_SLOT_CROP }));
+          // Initialize slotCrops array if needed
+          const slotCrops = slide.slotCrops
+            ? [...slide.slotCrops]
+            : Array(slide.photoIds.length)
+                .fill(null)
+                .map(() => ({ ...DEFAULT_SLOT_CROP }));
 
-        // Extend array if needed
-        while (slotCrops.length <= slotIndex) {
-          slotCrops.push({ ...DEFAULT_SLOT_CROP });
-        }
+          // Extend array if needed
+          while (slotCrops.length <= slotIndex) {
+            slotCrops.push({ ...DEFAULT_SLOT_CROP });
+          }
 
-        // Update the specific slot
-        slotCrops[slotIndex] = { ...slotCrops[slotIndex], ...cropUpdates };
+          // Update the specific slot
+          slotCrops[slotIndex] = { ...slotCrops[slotIndex], ...cropUpdates };
 
-        return { ...slide, slotCrops };
-      }),
-    }));
+          return { ...slide, slotCrops };
+        }),
+      }))
+    );
   },
 
   uploadProgress: null,
 }));
+
+connectHistory(useGalleryStore);

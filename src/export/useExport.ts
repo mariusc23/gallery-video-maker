@@ -19,11 +19,14 @@ import {
 } from "./exportNotifications";
 import { FcpxmlExporter } from "./fcpxml/FcpxmlExporter";
 import { VideoExporter } from "./VideoExporter";
+import { WebCodecsExporter } from "./WebCodecsExporter";
 
 export function useExport() {
   const [isExporting, setIsExporting] = useState(false);
   const [progress, setProgress] = useState<ExportProgress | null>(null);
-  const exporterRef = useRef<FcpxmlExporter | null | VideoExporter>(null);
+  const exporterRef = useRef<
+    FcpxmlExporter | null | VideoExporter | WebCodecsExporter
+  >(null);
 
   const slides = useGalleryStore((state) => state.slides);
   const photos = useGalleryStore((state) => state.photos);
@@ -60,13 +63,14 @@ export function useExport() {
       });
 
       const options: ExportOptions = { fps, resolution };
-      const exporter =
-        format === "fcpxml"
-          ? new FcpxmlExporter(options)
-          : new VideoExporter(options);
-      exporterRef.current = exporter;
-
       try {
+        const exporter =
+          format === "fcpxml"
+            ? new FcpxmlExporter(options)
+            : ((await WebCodecsExporter.create(options)) ??
+              new VideoExporter(options));
+        exporterRef.current = exporter;
+
         const blob = await exporter.export(
           slides,
           photos,
