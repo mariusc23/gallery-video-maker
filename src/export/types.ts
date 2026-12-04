@@ -24,7 +24,7 @@ export const RESOLUTION_CONFIGS: Record<ExportResolution, ResolutionConfig> = {
   },
 };
 
-export const FPS_OPTIONS: { label: string; value: ExportFps; }[] = [
+export const FPS_OPTIONS: { label: string; value: ExportFps }[] = [
   { label: "24 fps (Cinema)", value: 24 },
   { label: "30 fps (Standard)", value: 30 },
   { label: "60 fps (Smooth)", value: 60 },

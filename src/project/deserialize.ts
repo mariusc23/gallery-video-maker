@@ -88,7 +88,8 @@ function reconstructPhoto(
 ): Photo {
   // Find the photo file in the ZIP
   const photoKey = Object.keys(files).find(
-    (key) => key.startsWith(`photos/${serialized.id}.`) && !key.endsWith(".thumb")
+    (key) =>
+      key.startsWith(`photos/${serialized.id}.`) && !key.endsWith(".thumb")
   );
 
   if (!photoKey) {
@@ -96,9 +97,13 @@ function reconstructPhoto(
   }
 
   const imageData = files[photoKey];
-  const photoFile = new File([imageData.buffer as ArrayBuffer], serialized.fileName, {
-    type: serialized.mimeType,
-  });
+  const photoFile = new File(
+    [imageData.buffer as ArrayBuffer],
+    serialized.fileName,
+    {
+      type: serialized.mimeType,
+    }
+  );
   const url = URL.createObjectURL(photoFile);
 
   // Get thumbnail

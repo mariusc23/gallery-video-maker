@@ -15,11 +15,7 @@ export interface ProjectProgress {
 }
 
 export type ProjectStatus =
-  | "deserializing"
-  | "error"
-  | "idle"
-  | "serializing"
-  | "success";
+  "deserializing" | "error" | "idle" | "serializing" | "success";
 
 export function useProject() {
   const [progress, setProgress] = useState<null | ProjectProgress>(null);

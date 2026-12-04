@@ -47,7 +47,7 @@ import { getSlotCropConfig } from "@/utils/cropUtils";
 import { BatchEditPanel } from "./BatchEditPanel";
 import { CropPositionEditor } from "./CropPositionEditor";
 
-const TRANSITION_TYPES: { label: string; value: TransitionType; }[] = [
+const TRANSITION_TYPES: { label: string; value: TransitionType }[] = [
   { label: "None (Cut)", value: "none" },
   { label: "Fade", value: "fade" },
   { label: "Slide", value: "slide" },

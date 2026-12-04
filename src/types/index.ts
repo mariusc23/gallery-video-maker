@@ -26,13 +26,7 @@ export interface TransitionConfig {
 
 // Transition types
 export type TransitionType =
-  | "blur"
-  | "fade"
-  | "kenBurns"
-  | "none"
-  | "rotate"
-  | "slide"
-  | "zoom";
+  "blur" | "fade" | "kenBurns" | "none" | "rotate" | "slide" | "zoom";
 
 export const DEFAULT_SLOT_CROP: SlotCropConfig = {
   objectFit: "cover",

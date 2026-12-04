@@ -32,7 +32,9 @@ export function LoadConfirmDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={onCancel}>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>Load Project</AlertDialogAction>
+          <AlertDialogAction onClick={onConfirm}>
+            Load Project
+          </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

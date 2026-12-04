@@ -32,7 +32,7 @@ interface BatchUpdates {
   transition?: TransitionConfig;
 }
 
-const TRANSITION_TYPES: { label: string; value: TransitionType; }[] = [
+const TRANSITION_TYPES: { label: string; value: TransitionType }[] = [
   { label: "None (Cut)", value: "none" },
   { label: "Fade", value: "fade" },
   { label: "Slide", value: "slide" },

@@ -10,7 +10,7 @@ export function calculateContainDestRect(
   imgHeight: number,
   targetWidth: number,
   targetHeight: number
-): { destH: number; destW: number; destX: number; destY: number; } {
+): { destH: number; destW: number; destX: number; destY: number } {
   const imgAspect = imgWidth / imgHeight;
   const targetAspect = targetWidth / targetHeight;
 
@@ -42,7 +42,7 @@ export function calculateCropSourceRect(
   imgHeight: number,
   targetWidth: number,
   targetHeight: number
-): { sourceH: number; sourceW: number; sourceX: number; sourceY: number; } {
+): { sourceH: number; sourceW: number; sourceX: number; sourceY: number } {
   const imgAspect = imgWidth / imgHeight;
   const targetAspect = targetWidth / targetHeight;
 
@@ -125,9 +125,7 @@ export function clampOffset(offset: number): number {
 /**
  * Calculate CSS styles for rendering a photo with crop config (for preview)
  */
-export function getCropStyles(
-  cropConfig: SlotCropConfig
-): React.CSSProperties {
+export function getCropStyles(cropConfig: SlotCropConfig): React.CSSProperties {
   if (cropConfig.objectFit === "contain") {
     return {
       height: "100%",
