@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import type { Photo, SlotCropConfig } from "@/types";
+import type { MotionFrame, Photo, SlotCropConfig, SlotMotion } from "@/types";
 
+import { FramedMedia } from "@/components/Motion/FramedMedia";
+import {
+  MotionControls,
+  type MotionTarget,
+} from "@/components/Motion/MotionControls";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -9,8 +14,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { BASE_FPS, clipRange, isVideo } from "@/utils/clipTiming";
-import { clampOffset } from "@/utils/cropUtils";
+import { recordChange } from "@/store/history";
+import { BASE_FPS, clipRange } from "@/utils/clipTiming";
+import { canPan, framingAt, panFraming } from "@/utils/framing";
 
 interface CropPositionEditorProps {
   cropConfig: SlotCropConfig;
@@ -18,6 +24,7 @@ interface CropPositionEditorProps {
   onUpdate: (updates: Partial<SlotCropConfig>) => void;
   open: boolean;
   photo: Photo;
+  slideDuration: number;
   slotAspect: number;
 }
 
@@ -27,140 +34,120 @@ export function CropPositionEditor({
   onUpdate,
   open,
   photo,
+  slideDuration,
   slotAspect,
 }: CropPositionEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const [localOffset, setLocalOffset] = useState({
-    x: cropConfig.offsetX,
-    y: cropConfig.offsetY,
-  });
+  const [draft, setDraft] = useState<MotionFrame | null>(null);
+  const [target, setTarget] = useState<MotionTarget>("start");
+  const [playProgress, setPlayProgress] = useState<null | number>(null);
+  const { motion, objectFit } = cropConfig;
+  const isPlaying = playProgress !== null;
 
-  // Sync local offset when crop config changes (intentional prop-to-state sync for controlled input)
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLocalOffset({ x: cropConfig.offsetX, y: cropConfig.offsetY });
-  }, [cropConfig.offsetX, cropConfig.offsetY]);
-
-  // Determine which axis can be panned
-  const photoAspect = photo.aspectRatio;
-  const canPanX = photoAspect > slotAspect;
-  const canPanY = photoAspect < slotAspect;
-
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent) => {
-      if (cropConfig.objectFit === "contain") return;
-      e.preventDefault();
-      setIsDragging(true);
-    },
-    [cropConfig.objectFit]
-  );
-
-  const handleMouseMove = useCallback(
-    (e: MouseEvent) => {
-      if (!isDragging || !containerRef.current) return;
-
-      const sensitivity = 0.01;
-
-      setLocalOffset((prev) => {
-        let newX = prev.x;
-        let newY = prev.y;
-
-        if (canPanX) {
-          newX = clampOffset(prev.x - e.movementX * sensitivity);
-        }
-        if (canPanY) {
-          newY = clampOffset(prev.y - e.movementY * sensitivity);
-        }
-
-        return { x: newX, y: newY };
-      });
-    },
-    [isDragging, canPanX, canPanY]
-  );
-
-  const handleMouseUp = useCallback(() => {
-    if (isDragging) {
-      setIsDragging(false);
-      onUpdate({ offsetX: localOffset.x, offsetY: localOffset.y });
-    }
-  }, [isDragging, localOffset, onUpdate]);
+  const savedFraming: MotionFrame = motion
+    ? motion[target]
+    : { offsetX: cropConfig.offsetX, offsetY: cropConfig.offsetY, scale: 1 };
+  const framing = isPlaying
+    ? framingAt(cropConfig, playProgress)
+    : (draft ?? savedFraming);
+  const slotSize = { height: 1, width: slotAspect };
+  const pannable = canPan(objectFit, savedFraming, photo, slotSize);
+  const canDrag = !isPlaying && (pannable.x || pannable.y);
 
   useEffect(() => {
-    if (isDragging) {
-      window.addEventListener("mousemove", handleMouseMove);
-      window.addEventListener("mouseup", handleMouseUp);
-      return () => {
-        window.removeEventListener("mousemove", handleMouseMove);
-        window.removeEventListener("mouseup", handleMouseUp);
-      };
+    if (!isPlaying) return;
+    const seconds = slideDuration / BASE_FPS;
+    const startedAt = performance.now();
+    let request = 0;
+    const tick = (now: number) => {
+      const progress = (now - startedAt) / 1000 / seconds;
+      if (progress >= 1) {
+        setPlayProgress(null);
+        return;
+      }
+      setPlayProgress(progress);
+      request = requestAnimationFrame(tick);
+    };
+    request = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(request);
+  }, [isPlaying, slideDuration]);
+
+  const saveFraming = (next: MotionFrame) => {
+    if (motion) {
+      onUpdate({ motion: { ...motion, [target]: next } });
+    } else {
+      onUpdate({ offsetX: next.offsetX, offsetY: next.offsetY });
     }
-  }, [isDragging, handleMouseMove, handleMouseUp]);
+  };
+
+  const handleMotionChange = (
+    next: SlotMotion | undefined,
+    options: { mergeKey?: string } = {}
+  ) => {
+    recordChange("Adjust motion", () => onUpdate({ motion: next }), options);
+  };
+
+  const handlePointerDown = (event: React.PointerEvent) => {
+    if (!canDrag) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDraft(savedFraming);
+  };
+
+  const handlePointerMove = (event: React.PointerEvent) => {
+    const box = containerRef.current;
+    if (!draft || !box) return;
+    setDraft(
+      panFraming(objectFit, draft, photo, slotSize, {
+        x: event.movementX / box.clientWidth,
+        y: event.movementY / box.clientHeight,
+      })
+    );
+  };
+
+  const handlePointerUp = () => {
+    if (!draft) return;
+    saveFraming(draft);
+    setDraft(null);
+  };
 
   const handleReset = () => {
-    setLocalOffset({ x: 0, y: 0 });
-    onUpdate({ offsetX: 0, offsetY: 0 });
+    saveFraming({ ...savedFraming, offsetX: 0, offsetY: 0 });
   };
-
-  // Calculate preview styles
-  const getPreviewStyles = (): React.CSSProperties => {
-    if (cropConfig.objectFit === "contain") {
-      return {
-        height: "100%",
-        objectFit: "contain",
-        width: "100%",
-      };
-    }
-
-    const posX = 50 + localOffset.x * 50;
-    const posY = 50 + localOffset.y * 50;
-
-    return {
-      height: "100%",
-      objectFit: "cover",
-      objectPosition: `${posX}% ${posY}%`,
-      width: "100%",
-    };
-  };
-
-  const canDrag = cropConfig.objectFit === "cover" && (canPanX || canPanY);
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Adjust Crop Position</DialogTitle>
+          <DialogTitle>
+            {motion
+              ? `Adjust ${target === "start" ? "Start" : "End"} Framing`
+              : "Adjust Crop Position"}
+          </DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4">
-          {/* Preview */}
           <div
-            className="relative w-full overflow-hidden rounded-lg bg-black"
-            onMouseDown={handleMouseDown}
+            className={`relative mx-auto touch-none overflow-hidden rounded-lg bg-black ${canDrag ? "cursor-move" : ""}`}
+            onPointerCancel={handlePointerUp}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
             ref={containerRef}
-            style={{ aspectRatio: slotAspect }}
+            style={{
+              aspectRatio: slotAspect,
+              width: `min(100%, ${50 * slotAspect}vh)`,
+            }}
           >
-            {isVideo(photo) ? (
-              <video
-                className={canDrag ? "cursor-move" : ""}
-                muted
-                playsInline
-                preload="auto"
-                src={`${photo.url}#t=${clipRange(photo, cropConfig).start / BASE_FPS}`}
-                style={getPreviewStyles()}
-              />
-            ) : (
-              <img
-                alt=""
-                className={canDrag ? "cursor-move" : ""}
-                draggable={false}
-                src={photo.url}
-                style={getPreviewStyles()}
-              />
-            )}
+            <FramedMedia
+              aspect={slotAspect}
+              framing={framing}
+              objectFit={objectFit}
+              photo={photo}
+              videoStartSeconds={clipRange(photo, cropConfig).start / BASE_FPS}
+            />
 
-            {/* Drag hint overlay */}
-            {canDrag && !isDragging && (
+            {canDrag && !draft && (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                 <div className="rounded-full bg-black/50 px-3 py-1 text-sm text-white">
                   Drag to adjust
@@ -169,30 +156,38 @@ export function CropPositionEditor({
             )}
           </div>
 
-          {/* Info */}
           <div className="text-muted-foreground text-sm">
-            {cropConfig.objectFit === "contain" ? (
-              <p>
-                The whole picture is shown. Switch to Cover mode to enable
-                cropping.
-              </p>
-            ) : canDrag ? (
+            {canDrag ? (
               <p>
                 Drag the picture to adjust which part is visible.
-                {canPanX && " Pan left/right."}
-                {canPanY && " Pan up/down."}
+                {pannable.x && " Pan left/right."}
+                {pannable.y && " Pan up/down."}
+              </p>
+            ) : objectFit === "contain" && !motion ? (
+              <p>
+                The whole picture is shown. Switch to Cover mode to crop it, or
+                turn on motion to zoom in.
               </p>
             ) : (
-              <p>This fits the slot exactly, so there's nothing to adjust.</p>
+              <p>This fits the slot exactly. Zoom in to choose a part of it.</p>
             )}
           </div>
 
-          {/* Actions */}
+          <MotionControls
+            crop={cropConfig}
+            isPlaying={isPlaying}
+            onMotionChange={handleMotionChange}
+            onTargetChange={setTarget}
+            onTogglePlay={() => setPlayProgress(isPlaying ? null : 0)}
+            photo={photo}
+            target={target}
+          />
+
           <div className="flex justify-between">
             <Button
               disabled={
-                cropConfig.objectFit === "contain" ||
-                (localOffset.x === 0 && localOffset.y === 0)
+                !canDrag ||
+                (savedFraming.offsetX === 0 && savedFraming.offsetY === 0)
               }
               onClick={handleReset}
               variant="outline"
