@@ -1,8 +1,14 @@
 import type { VideoInfo } from "@/types";
 
+import {
+  type CaptureMetadata,
+  captureMetadataFromTags,
+} from "./captureMetadata";
+
 const VIDEO_EXTENSIONS = /\.(m4v|mkv|mov|mp4|webm)$/i;
 
 export interface ProbedVideo {
+  capture: CaptureMetadata;
   firstFrame: HTMLCanvasElement | OffscreenCanvas;
   height: number;
   info: VideoInfo;
@@ -39,8 +45,13 @@ export async function probeVideo(file: File): Promise<ProbedVideo> {
     const { averagePacketRate } = await track.computePacketStats(100);
     const firstFrame = await new CanvasSink(track).getCanvas(startTime);
     if (!firstFrame) throw new Error(`${file.name} has no readable frames`);
+    const capture = await input
+      .getMetadataTags()
+      .then(captureMetadataFromTags)
+      .catch(() => ({}));
 
     return {
+      capture,
       firstFrame: firstFrame.canvas,
       height: await track.getDisplayHeight(),
       info: {

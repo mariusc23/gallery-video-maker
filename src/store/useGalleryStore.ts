@@ -16,8 +16,10 @@ import { COLLAGE_LAYOUTS, isTitleSlide } from "@/data/layouts";
 import { findTheme } from "@/data/themes";
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SLOT_CROP } from "@/types";
 import { applyTheme } from "@/utils/applyTheme";
+import { arrangeByDate, type ArrangeOptions } from "@/utils/arrangeByDate";
 import { isVideo, normalizeSlides } from "@/utils/clipTiming";
 import { getInitialSlotCrop } from "@/utils/cropUtils";
+import { type PhotoMetadata } from "@/utils/photoMetadata";
 import { createPhotoFromFile, generateId } from "@/utils/photoUtils";
 import { makeTitleSlide } from "@/utils/titleSlides";
 
@@ -33,6 +35,11 @@ export interface GalleryStore {
   addPhotos: (files: File[]) => Promise<string[]>;
   addPhotosToSelectedSlides: (photoIds: string[]) => void;
   applyTheme: (themeId: string, slideIds?: string[]) => void;
+  arrangePhotosByDate: (
+    photoIds: string[],
+    options: ArrangeOptions,
+    mode: "append" | "replace"
+  ) => void;
   audioTracks: AudioTrack[];
   batchChangeLayout: (slideIds: string[], newLayoutId: string) => void;
   // Batch actions
@@ -87,6 +94,7 @@ export interface GalleryStore {
 
   updateAudioTrack: (trackId: string, updates: AudioTrackUpdate) => void;
   updateCaptions: (slideIds: string[], updates: Partial<SlideCaption>) => void;
+  updatePhotoMetadata: (updates: Record<string, PhotoMetadata>) => void;
   updateSettings: (updates: Partial<ProjectSettings>) => void;
   updateSlide: (slideId: string, updates: Partial<Slide>) => void;
   updateSlotCrop: (
@@ -241,6 +249,24 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
       if (!theme) return;
       recordChange(`Apply ${theme.name} theme`, () =>
         set((state) => applyTheme(state, theme, slideIds))
+      );
+    },
+
+    arrangePhotosByDate: (photoIds, options, mode) => {
+      const { photos, settings } = get();
+      const newSlides = arrangeByDate(
+        photoIds.map((id) => photos[id]).filter((photo) => photo !== undefined),
+        options,
+        { aspectRatio: settings.aspectRatio, createId: generateId }
+      );
+      if (newSlides.length === 0) return;
+      recordChange("Arrange by date", () =>
+        set((state) => ({
+          currentSlideId: newSlides[0].id,
+          selectedSlideIds: new Set([newSlides[0].id]),
+          slides:
+            mode === "replace" ? newSlides : [...state.slides, ...newSlides],
+        }))
       );
     },
     audioTracks: [],
@@ -792,6 +818,21 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
               : slide
           ),
         }))
+      );
+    },
+
+    updatePhotoMetadata: (updates) => {
+      recordChange("Analyze photos", () =>
+        set((state) => {
+          const photos = { ...state.photos };
+          let changed = false;
+          for (const [id, metadata] of Object.entries(updates)) {
+            if (!photos[id] || Object.keys(metadata).length === 0) continue;
+            photos[id] = { ...photos[id], ...metadata };
+            changed = true;
+          }
+          return changed ? { photos } : state;
+        })
       );
     },
 

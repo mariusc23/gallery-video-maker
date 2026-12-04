@@ -1,5 +1,7 @@
 import type { Photo } from "@/types";
 
+import { readImageCaptureMetadata } from "./captureMetadata";
+import { analyzeVisual, loadImage } from "./photoAnalysis";
 import { isVideoFile, probeVideo } from "./videoUtils";
 
 /**
@@ -40,17 +42,21 @@ async function createImageFromFile(file: File): Promise<Photo> {
   const url = URL.createObjectURL(file);
 
   try {
-    const img = await loadImage(url);
-    const { detectFaceCenter } = await import("./faceDetection");
-    const faceCenter = await detectFaceCenter(img);
+    const [img, capture] = await Promise.all([
+      loadImage(url),
+      readImageCaptureMetadata(file),
+    ]);
+    const analysis = await analyzeVisual(img, img.width, img.height);
 
     return {
+      ...analysis,
       aspectRatio: img.width / img.height,
-      faceCenter: faceCenter ?? undefined,
       file,
       height: img.height,
       id,
       kind: "image",
+      location: capture.location,
+      takenAt: capture.takenAt ?? file.lastModified,
       thumbnail: createThumbnail(img, img.width, img.height),
       url,
       width: img.width,
@@ -79,29 +85,21 @@ function createThumbnail(
 }
 
 async function createVideoFromFile(file: File): Promise<Photo> {
-  const { firstFrame, height, info, width } = await probeVideo(file);
-  const { detectFaceCenter } = await import("./faceDetection");
-  const faceCenter = await detectFaceCenter(firstFrame);
+  const { capture, firstFrame, height, info, width } = await probeVideo(file);
+  const analysis = await analyzeVisual(firstFrame, width, height);
 
   return {
+    ...analysis,
     aspectRatio: width / height,
-    faceCenter: faceCenter ?? undefined,
     file,
     height,
     id: generateId(),
     kind: "video",
+    location: capture.location,
+    takenAt: capture.takenAt ?? file.lastModified,
     thumbnail: createThumbnail(firstFrame, width, height),
     url: URL.createObjectURL(file),
     video: info,
     width,
   };
-}
-
-function loadImage(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = reject;
-    img.src = url;
-  });
 }

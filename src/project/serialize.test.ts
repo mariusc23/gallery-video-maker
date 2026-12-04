@@ -47,12 +47,14 @@ describe("project files", () => {
       faces: [{ height: 0.2, width: 0.1, x: 0.4, y: 0.3 }],
       hash: "ff00ff00ff00ff00",
       location: { latitude: 45.5, longitude: -122.6 },
+      sharpness: 312.5,
       takenAt: Date.UTC(2026, 6, 4, 12),
     };
     expect(restorePhotoMetadata(serializePhoto(photo))).toMatchObject({
       faces: photo.faces,
       hash: photo.hash,
       location: photo.location,
+      sharpness: photo.sharpness,
       takenAt: photo.takenAt,
     });
   });
