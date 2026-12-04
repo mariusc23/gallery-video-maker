@@ -35,7 +35,7 @@ export function FitToBeatsControl() {
           onValueChange={(value) => setBeatsPerSlide(Number(value))}
           value={String(beatsPerSlide)}
         >
-          <SelectTrigger aria-label="Beats per slide" className="h-8 w-36">
+          <SelectTrigger aria-label="Beats per slide" className="h-8 w-40">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
