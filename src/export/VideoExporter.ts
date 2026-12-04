@@ -4,7 +4,7 @@ import type { ExportOptions, ExportProgress, ResolutionConfig } from "./types";
 
 import { CanvasRenderer } from "./CanvasRenderer";
 import { renderTransitionFrame } from "./transitions";
-import { RESOLUTION_CONFIGS } from "./types";
+import { resolutionFor } from "./types";
 import { workerSleep } from "./workerSleep";
 
 const BASE_FPS = 30; // Slide durations are stored at 30fps
@@ -20,7 +20,7 @@ export class VideoExporter {
 
   constructor(options: ExportOptions) {
     this.options = options;
-    this.config = RESOLUTION_CONFIGS[options.resolution];
+    this.config = resolutionFor(options.resolution, options.aspectRatio);
     this.canvas = document.createElement("canvas");
     this.canvas.width = this.config.width;
     this.canvas.height = this.config.height;

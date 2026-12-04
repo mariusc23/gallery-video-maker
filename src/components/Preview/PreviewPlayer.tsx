@@ -3,6 +3,7 @@ import type { PlayerRef } from "@remotion/player";
 import { Player } from "@remotion/player";
 import { useEffect, useRef } from "react";
 
+import { resolutionFor } from "@/export/types";
 import { VideoComposition } from "@/remotion/VideoComposition";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
@@ -12,6 +13,8 @@ export function PreviewPlayer({
   durationInFrames: number;
 }) {
   const playheadFrame = useGalleryStore((state) => state.playheadFrame);
+  const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
+  const { height, width } = resolutionFor("1080p", aspectRatio);
   const playerRef = useRef<PlayerRef>(null);
 
   useEffect(() => {
@@ -21,15 +24,17 @@ export function PreviewPlayer({
   return (
     <Player
       component={VideoComposition}
-      compositionHeight={1080}
-      compositionWidth={1920}
+      compositionHeight={height}
+      compositionWidth={width}
       controls
       durationInFrames={durationInFrames}
       fps={30}
       ref={playerRef}
       style={{
+        aspectRatio: `${width} / ${height}`,
         maxHeight: "100%",
-        width: "100%",
+        maxWidth: "100%",
+        ...(width >= height ? { width: "100%" } : { height: "100%" }),
       }}
     />
   );

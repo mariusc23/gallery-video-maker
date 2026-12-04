@@ -17,6 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { aspectLabel } from "@/data/aspectRatios";
 import {
   type ExportFormat,
   type ExportFps,
@@ -24,8 +25,10 @@ import {
   FORMAT_OPTIONS,
   FPS_OPTIONS,
   RESOLUTION_CONFIGS,
+  resolutionFor,
 } from "@/export/types";
 import { useExport } from "@/export/useExport";
+import { useGalleryStore } from "@/store/useGalleryStore";
 
 import { ExportProgress } from "./ExportProgress";
 
@@ -38,6 +41,7 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
   const [format, setFormat] = useState<ExportFormat>("video");
   const [resolution, setResolution] = useState<ExportResolution>("1080p");
   const [fps, setFps] = useState<ExportFps>(30);
+  const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
   const {
     cancelExport,
     canExport,
@@ -75,7 +79,8 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
           <DialogDescription>
             {format === "fcpxml"
               ? "Create a Final Cut Pro project with the original photos and videos"
-              : "Choose your export settings and render the video"}
+              : "Choose your export settings and render the video"}{" "}
+            ({aspectLabel(aspectRatio)} frame)
           </DialogDescription>
         </DialogHeader>
 
@@ -111,11 +116,16 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {Object.entries(RESOLUTION_CONFIGS).map(([key, config]) => (
-                      <SelectItem key={key} value={key}>
-                        {config.label} ({config.width}x{config.height})
-                      </SelectItem>
-                    ))}
+                    {(
+                      Object.keys(RESOLUTION_CONFIGS) as ExportResolution[]
+                    ).map((key) => {
+                      const config = resolutionFor(key, aspectRatio);
+                      return (
+                        <SelectItem key={key} value={key}>
+                          {config.label} ({config.width}×{config.height})
+                        </SelectItem>
+                      );
+                    })}
                   </SelectContent>
                 </Select>
               </div>

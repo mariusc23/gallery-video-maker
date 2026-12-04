@@ -1,3 +1,5 @@
+import type { AspectRatioId } from "@/types";
+
 export type ExportFormat = "fcpxml" | "video";
 export type ExportFps = 24 | 30 | 60;
 export type ExportResolution = "4k" | "720p" | "1080p";
@@ -25,6 +27,25 @@ export const RESOLUTION_CONFIGS: Record<ExportResolution, ResolutionConfig> = {
   },
 };
 
+export function resolutionFor(
+  resolution: ExportResolution,
+  aspectRatio: AspectRatioId
+): ResolutionConfig {
+  const landscape = RESOLUTION_CONFIGS[resolution];
+  const long = landscape.width;
+  const short = landscape.height;
+  const [width, height] =
+    aspectRatio === "16:9"
+      ? [long, short]
+      : aspectRatio === "9:16"
+        ? [short, long]
+        : [short, short];
+  const bitrate =
+    Math.round((landscape.bitrate * (width * height)) / (long * short) / 1e5) *
+    1e5;
+  return { ...landscape, bitrate, height, width };
+}
+
 export const FPS_OPTIONS: { label: string; value: ExportFps }[] = [
   { label: "24 fps (Cinema)", value: 24 },
   { label: "30 fps (Standard)", value: 30 },
@@ -37,6 +58,7 @@ export const FORMAT_OPTIONS: { label: string; value: ExportFormat }[] = [
 ];
 
 export interface ExportOptions {
+  aspectRatio: AspectRatioId;
   fps: ExportFps;
   resolution: ExportResolution;
 }

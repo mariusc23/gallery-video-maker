@@ -1,5 +1,6 @@
 import { Download, FolderOpen, Images, Redo2, Save, Undo2 } from "lucide-react";
 
+import { AspectRatioPicker } from "@/components/Project/AspectRatioPicker";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { UpdateButton } from "@/components/UpdateButton";
@@ -75,6 +76,7 @@ export function Navbar({
         <div className="ml-auto flex gap-2">
           <UpdateButton />
           <HistoryButtons />
+          <AspectRatioPicker />
           <Button
             onClick={onLoadProject}
             size="sm"

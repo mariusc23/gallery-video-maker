@@ -30,6 +30,7 @@ export function useExport() {
 
   const slides = useGalleryStore((state) => state.slides);
   const photos = useGalleryStore((state) => state.photos);
+  const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
 
   const startExport = useCallback(
     async (
@@ -62,7 +63,7 @@ export function useExport() {
         totalFrames: 0,
       });
 
-      const options: ExportOptions = { fps, resolution };
+      const options: ExportOptions = { aspectRatio, fps, resolution };
       try {
         const exporter =
           format === "fcpxml"
@@ -113,7 +114,7 @@ export function useExport() {
         exporterRef.current = null;
       }
     },
-    [slides, photos]
+    [aspectRatio, slides, photos]
   );
 
   const cancelExport = useCallback(() => {

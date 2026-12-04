@@ -23,7 +23,7 @@ import { CanvasRenderer } from "./CanvasRenderer";
 import { ClipReader } from "./clipReader";
 import { collectAudioSegments, slideFrameLayout } from "./exportTimeline";
 import { renderTransitionFrame } from "./transitions";
-import { RESOLUTION_CONFIGS } from "./types";
+import { resolutionFor } from "./types";
 
 const AUDIO_BITRATE = 192_000;
 const AUDIO_WINDOW_SAMPLES = 20 * MIX_SAMPLE_RATE;
@@ -51,7 +51,10 @@ export class WebCodecsExporter {
     options: ExportOptions
   ): Promise<null | WebCodecsExporter> {
     if (typeof VideoEncoder === "undefined") return null;
-    const { bitrate, height, width } = RESOLUTION_CONFIGS[options.resolution];
+    const { bitrate, height, width } = resolutionFor(
+      options.resolution,
+      options.aspectRatio
+    );
     const query = {
       frameRate: options.fps,
       height,
@@ -84,8 +87,10 @@ export class WebCodecsExporter {
     onProgress: (progress: ExportProgress) => void
   ): Promise<Blob> {
     const { fps } = this.options;
-    const { bitrate, height, width } =
-      RESOLUTION_CONFIGS[this.options.resolution];
+    const { bitrate, height, width } = resolutionFor(
+      this.options.resolution,
+      this.options.aspectRatio
+    );
     const frameLayout = slideFrameLayout(slides, fps);
     const totalFrames = frameLayout.reduce((sum, s) => sum + s.frames, 0);
 
@@ -210,10 +215,8 @@ export class WebCodecsExporter {
         const currentReaders = readers ?? new Map();
 
         for (let frame = 0; frame < contentFrames; frame++) {
-          if (frame === 0 || currentReaders.size > 0) {
-            await showFrames(slide, currentReaders, frame);
-            renderer.renderSlide(slide, photos, layouts, { frame, frames });
-          }
+          await showFrames(slide, currentReaders, frame);
+          renderer.renderSlide(slide, photos, layouts, { frame, frames });
           await addFrame();
         }
 
