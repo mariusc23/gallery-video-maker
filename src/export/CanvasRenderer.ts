@@ -1,10 +1,7 @@
 import type { CollageLayout, Photo, Slide, SlotCropConfig } from "@/types";
 
 import { DEFAULT_SLOT_CROP } from "@/types";
-import {
-  calculateContainDestRect,
-  calculateCropSourceRect,
-} from "@/utils/cropUtils";
+import { drawRects, motionProgress, slotViewport } from "@/utils/framing";
 
 export type FrameSource =
   HTMLCanvasElement | HTMLImageElement | OffscreenCanvas;
@@ -103,7 +100,7 @@ export class CanvasRenderer {
     ctx: CanvasRenderingContext2D,
     slide: Slide,
     layouts: CollageLayout[],
-    _time: SlideTime
+    time: SlideTime
   ): void {
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, this.width, this.height);
@@ -127,7 +124,8 @@ export class CanvasRenderer {
         (slot.y / 100) * this.height,
         (slot.width / 100) * this.width,
         (slot.height / 100) * this.height,
-        slide.slotCrops?.[idx] ?? DEFAULT_SLOT_CROP
+        slide.slotCrops?.[idx] ?? DEFAULT_SLOT_CROP,
+        motionProgress(time)
       );
     });
   }
@@ -140,45 +138,31 @@ function drawWithCrop(
   y: number,
   targetWidth: number,
   targetHeight: number,
-  cropConfig: SlotCropConfig
+  cropConfig: SlotCropConfig,
+  progress: number
 ): void {
-  const { sourceH, sourceW, sourceX, sourceY } = calculateCropSourceRect(
-    cropConfig,
-    source.width,
-    source.height,
-    targetWidth,
-    targetHeight
+  const image = { height: source.height, width: source.width };
+  const viewport = slotViewport(cropConfig, progress, image, {
+    height: targetHeight,
+    width: targetWidth,
+  });
+  const rects = drawRects(viewport, image, {
+    height: targetHeight,
+    width: targetWidth,
+    x,
+    y,
+  });
+  if (!rects) return;
+  const { dest, source: from } = rects;
+  ctx.drawImage(
+    source,
+    from.x,
+    from.y,
+    from.width,
+    from.height,
+    dest.x,
+    dest.y,
+    dest.width,
+    dest.height
   );
-
-  if (cropConfig.objectFit === "contain") {
-    const { destH, destW, destX, destY } = calculateContainDestRect(
-      source.width,
-      source.height,
-      targetWidth,
-      targetHeight
-    );
-    ctx.drawImage(
-      source,
-      sourceX,
-      sourceY,
-      sourceW,
-      sourceH,
-      x + destX,
-      y + destY,
-      destW,
-      destH
-    );
-  } else {
-    ctx.drawImage(
-      source,
-      sourceX,
-      sourceY,
-      sourceW,
-      sourceH,
-      x,
-      y,
-      targetWidth,
-      targetHeight
-    );
-  }
 }

@@ -7,10 +7,7 @@ import {
   clipSecondsAt,
   isVideo,
 } from "@/utils/clipTiming";
-import {
-  calculateContainDestRect,
-  calculateCropSourceRect,
-} from "@/utils/cropUtils";
+import { drawRects, imagePlacement, slotViewport } from "@/utils/framing";
 
 import { finalCutExtension } from "./finalCutMedia";
 
@@ -18,6 +15,10 @@ export const CROSS_DISSOLVE_UID = "FxPlug:4731E73A-8DAC-4113-9A30-AE85B1761265";
 
 // Final Cut rejects a custom-size sequence format that has no name and no color space.
 const SDR_COLOR_SPACE = "1-1-1 (Rec. 709)";
+
+// Final Cut moves between keyframes in straight lines, so the motion curve is
+// sampled this often, in output frames.
+const MOTION_KEYFRAME_STEP = 6;
 
 export interface BuildFcpxmlInput {
   fps: number;
@@ -51,13 +52,25 @@ export interface PixelRect {
   y: number;
 }
 
+interface AnimatedStillPlacement {
+  crop: SlotCropConfig;
+  id: string;
+  media: FcpxmlMediaFile;
+  photo: Size;
+  slot: PixelRect;
+  slotFormat: string;
+  slotSize: Size;
+  type: "animated";
+}
+
 interface ClipPlacement {
   audible: boolean;
   clip: FcpxmlMediaFile;
-  dest: PixelRect;
+  crop: SlotCropConfig;
   firstFrame: FcpxmlMediaFile | null;
   id: string;
   lastFrame: FcpxmlMediaFile | null;
+  photo: Size;
   playFrames: number;
   slot: PixelRect;
   slotFormat: string;
@@ -66,7 +79,12 @@ interface ClipPlacement {
   type: "clip";
 }
 
-type Placement = ClipPlacement | StillPlacement;
+interface MotionSample {
+  frame: number;
+  time: string;
+}
+
+type Placement = AnimatedStillPlacement | ClipPlacement | StillPlacement;
 
 interface Size {
   height: number;
@@ -78,6 +96,13 @@ interface SlideTiming {
   clipOffset: number;
   headHandle: number;
   tailHandle: number;
+}
+
+interface SlotMotionContext {
+  crop: SlotCropConfig;
+  photo: Size;
+  slideFrames: number;
+  slotSize: Size;
 }
 
 interface StillPlacement {
@@ -110,6 +135,15 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
           y: (slot.y / 100) * height,
         };
         const crop = slide.slotCrops?.[index] ?? DEFAULT_SLOT_CROP;
+        const addSlotFormat = () => {
+          const slotFormat = {
+            height: Math.max(1, Math.round(slotRect.height)),
+            id: `s${slotFormats.length + 1}`,
+            width: Math.max(1, Math.round(slotRect.width)),
+          };
+          slotFormats.push(slotFormat);
+          return slotFormat;
+        };
 
         if (isVideo(photo)) {
           const range = clipRange(photo, crop);
@@ -117,19 +151,14 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
             slideFrames[slideIndex],
             Math.ceil(((range.end - range.start) * fps) / BASE_FPS)
           );
-          const slotFormat = {
-            height: Math.max(1, Math.round(slotRect.height)),
-            id: `s${slotFormats.length + 1}`,
-            width: Math.max(1, Math.round(slotRect.width)),
-          };
-          slotFormats.push(slotFormat);
+          const slotFormat = addSlotFormat();
           const frameAt = (frame: number) =>
             photo.video.startTime + clipSecondsAt(range, frame, fps);
           return [
             {
               audible: photo.video.hasAudio && !crop.muted,
               clip: mediaRegistry.getVideo(photo),
-              dest: placeInSlot(photo, crop, slotFormat),
+              crop,
               firstFrame:
                 slideIndex > 0 && transitionFrames[slideIndex - 1] > 0
                   ? mediaRegistry.getFrame(photo, frameAt(0), "start")
@@ -143,6 +172,7 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
                       "end"
                     )
                   : null,
+              photo,
               playFrames,
               slot: slotRect,
               slotFormat: slotFormat.id,
@@ -153,26 +183,37 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
           ];
         }
 
-        const source = calculateCropSourceRect(
-          crop,
-          photo.width,
-          photo.height,
-          slotRect.width,
-          slotRect.height
+        if (crop.motion) {
+          const slotFormat = addSlotFormat();
+          return [
+            {
+              crop,
+              id: `m${slideIndex + 1}-${index + 1}`,
+              media: mediaRegistry.getImage(photo, {
+                height: photo.height,
+                width: photo.width,
+                x: 0,
+                y: 0,
+              }),
+              photo,
+              slot: slotRect,
+              slotFormat: slotFormat.id,
+              slotSize: { height: slotFormat.height, width: slotFormat.width },
+              type: "animated",
+            },
+          ];
+        }
+
+        const rects = drawRects(
+          slotViewport(crop, 0, photo, slotRect),
+          photo,
+          slotRect
         );
-        const dest =
-          crop.objectFit === "contain"
-            ? containDestRect(photo, slotRect)
-            : slotRect;
+        if (!rects) return [];
         return [
           {
-            dest,
-            media: mediaRegistry.getImage(photo, {
-              height: source.sourceH,
-              width: source.sourceW,
-              x: source.sourceX,
-              y: source.sourceY,
-            }),
+            dest: rects.dest,
+            media: mediaRegistry.getImage(photo, rects.source),
             type: "still",
           },
         ];
@@ -198,7 +239,7 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
       frameDuration: t(1),
       height,
       id: "r1",
-      name: projectFormatName(width, height, fps),
+      ...projectFormatName(width, height, fps),
       width,
     })}/>`
   );
@@ -287,13 +328,16 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
     const length = timing.headHandle + timing.clipDuration + timing.tailHandle;
     const incoming = length - slideFrames[slideIndex];
     for (const placement of slidePlacements[slideIndex]) {
-      if (placement.type !== "clip") continue;
-      const transform = attrs(
-        transformFor(placement.clip, placement.dest, placement.slotSize)
-      );
-      const tailStart = incoming + placement.playFrames;
+      if (placement.type === "still") continue;
+      const motion: SlotMotionContext = {
+        crop: placement.crop,
+        photo: placement.photo,
+        slideFrames: slideFrames[slideIndex],
+        slotSize: placement.slotSize,
+      };
+      const kind = placement.type === "clip" ? "clip" : "photo";
       lines.push(
-        `    <media ${attrs({ id: placement.id, name: `${slideName(slideIndex)} clip` })}>`
+        `    <media ${attrs({ id: placement.id, name: `${slideName(slideIndex)} ${kind}` })}>`
       );
       lines.push(
         `      <sequence ${attrs({ duration: t(length), format: placement.slotFormat, tcFormat: "NDF", tcStart: "0s" })}>`
@@ -302,40 +346,77 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
       lines.push(
         `          <gap ${attrs({ duration: t(length), name: "Background", offset: "0s", start: "0s" })}>`
       );
-      if (placement.firstFrame && incoming > 0) {
+      if (placement.type === "animated") {
         pushStill(
           lines,
-          placement.firstFrame,
+          placement.media,
           mediaFiles,
           0,
-          incoming,
-          transform,
+          length,
+          adjustTransformLines(placement.media, motion, [
+            ...(incoming > 0 ? [{ frame: 0, time: "0s" }] : []),
+            ...motionSamples(0, motion.slideFrames, (frame) =>
+              t(incoming + frame)
+            ),
+          ]),
           t
         );
-      }
-      lines.push(
-        `            <asset-clip ${attrs({
-          duration: t(placement.playFrames),
-          lane: 1,
-          name: stripExtension(placement.clip.fileName),
-          offset: t(incoming),
-          ref: assetId(placement.clip, mediaFiles),
-          srcEnable: placement.audible ? "all" : "video",
-          start: formatTime(placement.start, BASE_FPS),
-        })}>`
-      );
-      lines.push(`              <adjust-transform ${transform}/>`);
-      lines.push("            </asset-clip>");
-      if (placement.lastFrame && tailStart < length) {
-        pushStill(
-          lines,
-          placement.lastFrame,
-          mediaFiles,
-          tailStart,
-          length - tailStart,
-          transform,
-          t
+      } else {
+        const tailStart = incoming + placement.playFrames;
+        if (placement.firstFrame && incoming > 0) {
+          pushStill(
+            lines,
+            placement.firstFrame,
+            mediaFiles,
+            0,
+            incoming,
+            adjustTransformLines(placement.firstFrame, motion, [
+              { frame: 0, time: "0s" },
+            ]),
+            t
+          );
+        }
+        lines.push(
+          `            <asset-clip ${attrs({
+            duration: t(placement.playFrames),
+            lane: 1,
+            name: stripExtension(placement.clip.fileName),
+            offset: t(incoming),
+            ref: assetId(placement.clip, mediaFiles),
+            srcEnable: placement.audible ? "all" : "video",
+            start: formatTime(placement.start, BASE_FPS),
+          })}>`
         );
+        lines.push(
+          ...adjustTransformLines(
+            placement.clip,
+            motion,
+            motionSamples(0, placement.playFrames, (frame) =>
+              formatTime(
+                placement.start * fps + frame * BASE_FPS,
+                BASE_FPS * fps
+              )
+            )
+          )
+        );
+        lines.push("            </asset-clip>");
+        if (placement.lastFrame && tailStart < length) {
+          pushStill(
+            lines,
+            placement.lastFrame,
+            mediaFiles,
+            tailStart,
+            length - tailStart,
+            adjustTransformLines(
+              placement.lastFrame,
+              motion,
+              motionSamples(placement.playFrames, motion.slideFrames, (frame) =>
+                t(frame - placement.playFrames)
+              )
+            ),
+            t
+          );
+        }
       }
       lines.push("          </gap>");
       lines.push("        </spine>");
@@ -358,15 +439,16 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
       `          <gap ${attrs({ duration: t(length), name: "Background", offset: "0s", start: "0s" })}>`
     );
     slidePlacements[slideIndex].forEach((placement, lane) => {
-      if (placement.type === "clip") {
+      if (placement.type !== "still") {
         lines.push(
           `            <ref-clip ${attrs({
             duration: t(length),
             lane: lane + 1,
-            name: `${slideName(slideIndex)} clip`,
+            name: `${slideName(slideIndex)} ${placement.type === "clip" ? "clip" : "photo"}`,
             offset: "0s",
             ref: placement.id,
-            srcEnable: placement.audible ? "all" : "video",
+            srcEnable:
+              placement.type === "clip" && placement.audible ? "all" : "video",
           })}>`
         );
         lines.push(
@@ -451,6 +533,38 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
   return { mediaFiles, xml: lines.join("\n") + "\n" };
 }
 
+function adjustTransformLines(
+  media: Size,
+  motion: SlotMotionContext,
+  samples: MotionSample[]
+): string[] {
+  const values = samples.map(({ frame }) =>
+    transformFor(media, slotPlacementAt(motion, frame), motion.slotSize)
+  );
+  const indent = "              ";
+  const isStatic = values.every(
+    (value) =>
+      value.position === values[0].position && value.scale === values[0].scale
+  );
+  if (isStatic) return [`${indent}<adjust-transform ${attrs(values[0])}/>`];
+  const param = (name: "position" | "scale") => [
+    `${indent}  <param ${attrs({ name })}>`,
+    `${indent}    <keyframeAnimation>`,
+    ...samples.map(
+      ({ time }, index) =>
+        `${indent}      <keyframe ${attrs({ curve: "linear", time, value: values[index][name] })}/>`
+    ),
+    `${indent}    </keyframeAnimation>`,
+    `${indent}  </param>`,
+  ];
+  return [
+    `${indent}<adjust-transform ${attrs(values[0])}>`,
+    ...param("position"),
+    ...param("scale"),
+    `${indent}</adjust-transform>`,
+  ];
+}
+
 function assetId(media: FcpxmlMediaFile, all: FcpxmlMediaFile[]): string {
   return `a${all.indexOf(media) + 1}`;
 }
@@ -499,21 +613,6 @@ function computeTransitionFrames(slides: Slide[], fps: number): number[] {
       )
     );
   });
-}
-
-function containDestRect(photo: Photo, slotRect: PixelRect): PixelRect {
-  const { destH, destW, destX, destY } = calculateContainDestRect(
-    photo.width,
-    photo.height,
-    slotRect.width,
-    slotRect.height
-  );
-  return {
-    height: destH,
-    width: destW,
-    x: slotRect.x + destX,
-    y: slotRect.y + destY,
-  };
 }
 
 function createMediaRegistry(photos: Record<string, Photo>) {
@@ -622,6 +721,19 @@ function frameDurationFor(frameRate: number): string {
   return `100/${rounded * 100}s`;
 }
 
+function motionSamples(
+  fromFrame: number,
+  toFrame: number,
+  timeAt: (frame: number) => string
+): MotionSample[] {
+  const frames: number[] = [];
+  for (let frame = fromFrame; frame < toFrame; frame += MOTION_KEYFRAME_STEP) {
+    frames.push(frame);
+  }
+  frames.push(toFrame);
+  return frames.map((frame) => ({ frame, time: timeAt(frame) }));
+}
+
 function orderSlotsByZIndex(layout: CollageLayout) {
   return layout.slots
     .map((slot, index) => ({ index, slot }))
@@ -643,39 +755,14 @@ function originalExtension(photo: Photo): string {
   );
 }
 
-function placeInSlot(
-  photo: Photo,
-  crop: SlotCropConfig,
-  slot: Size
-): PixelRect {
-  if (crop.objectFit === "contain") {
-    const { destH, destW, destX, destY } = calculateContainDestRect(
-      photo.width,
-      photo.height,
-      slot.width,
-      slot.height
-    );
-    return { height: destH, width: destW, x: destX, y: destY };
-  }
-  const { sourceW, sourceX, sourceY } = calculateCropSourceRect(
-    crop,
-    photo.width,
-    photo.height,
-    slot.width,
-    slot.height
-  );
-  const scale = slot.width / sourceW;
-  return {
-    height: photo.height * scale,
-    width: photo.width * scale,
-    x: -sourceX * scale,
-    y: -sourceY * scale,
-  };
-}
-
-function projectFormatName(width: number, height: number, fps: number) {
+function projectFormatName(
+  width: number,
+  height: number,
+  fps: number
+): { colorSpace: string } | { name: string } {
+  if (width * 9 !== height * 16) return { colorSpace: SDR_COLOR_SPACE };
   const size = width === 3840 ? "3840x2160p" : `${height}p`;
-  return `FFVideoFormat${size}${fps}`;
+  return { name: `FFVideoFormat${size}${fps}` };
 }
 
 function pushStill(
@@ -684,7 +771,7 @@ function pushStill(
   mediaFiles: FcpxmlMediaFile[],
   offset: number,
   duration: number,
-  transform: string,
+  transform: string[],
   t: (frames: number) => string
 ): void {
   lines.push(
@@ -696,7 +783,7 @@ function pushStill(
       ref: assetId(media, mediaFiles),
     })}>`
   );
-  lines.push(`              <adjust-transform ${transform}/>`);
+  lines.push(...transform);
   lines.push("            </video>");
 }
 
@@ -719,6 +806,20 @@ function sanitizeFileName(name: string): string {
 
 function slideName(index: number): string {
   return `Slide ${index + 1}`;
+}
+
+function slotPlacementAt(
+  { crop, photo, slideFrames, slotSize }: SlotMotionContext,
+  frame: number
+): PixelRect {
+  const viewport = slotViewport(crop, frame / slideFrames, photo, slotSize);
+  const placement = imagePlacement(viewport, photo);
+  return {
+    height: placement.height * slotSize.height,
+    width: placement.width * slotSize.width,
+    x: placement.x * slotSize.width,
+    y: placement.y * slotSize.height,
+  };
 }
 
 function stripExtension(fileName: string): string {

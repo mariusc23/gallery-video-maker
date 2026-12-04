@@ -4,6 +4,7 @@ import {
   Html5Video,
   Img,
   useCurrentFrame,
+  useVideoConfig,
 } from "remotion";
 
 import type { Photo, Slide, SlotCropConfig } from "@/types";
@@ -11,7 +12,12 @@ import type { Photo, Slide, SlotCropConfig } from "@/types";
 import { COLLAGE_LAYOUTS } from "@/data/layouts";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { clipRange, isVideo } from "@/utils/clipTiming";
-import { getCropStyles, getSlotCropConfig } from "@/utils/cropUtils";
+import { getSlotCropConfig } from "@/utils/cropUtils";
+import {
+  imagePlacementStyle,
+  motionProgress,
+  slotViewport,
+} from "@/utils/framing";
 
 interface CollageSlideProps {
   slide: Slide;
@@ -19,6 +25,9 @@ interface CollageSlideProps {
 
 export const CollageSlide: React.FC<CollageSlideProps> = ({ slide }) => {
   const photos = useGalleryStore((state) => state.photos);
+  const frame = useCurrentFrame();
+  const { height, width } = useVideoConfig();
+  const progress = motionProgress({ frame, frames: slide.duration });
   const layout = COLLAGE_LAYOUTS.find((l) => l.id === slide.layoutId);
 
   if (!layout) {
@@ -67,7 +76,13 @@ export const CollageSlide: React.FC<CollageSlideProps> = ({ slide }) => {
         }
 
         const cropConfig = getSlotCropConfig(slide.slotCrops, idx);
-        const cropStyles = getCropStyles(cropConfig);
+        const cropStyles = imagePlacementStyle(
+          slotViewport(cropConfig, progress, photo, {
+            height: (slot.height / 100) * height,
+            width: (slot.width / 100) * width,
+          }),
+          photo
+        );
 
         return (
           <div
