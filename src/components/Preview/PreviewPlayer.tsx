@@ -12,7 +12,23 @@ export function PreviewPlayer({
   durationInFrames: number;
 }) {
   const playheadFrame = useGalleryStore((state) => state.playheadFrame);
+  const setPlaying = useGalleryStore((state) => state.setPlaying);
   const playerRef = useRef<PlayerRef>(null);
+
+  useEffect(() => {
+    const player = playerRef.current;
+    if (!player) return;
+    const onPlay = () => setPlaying(true);
+    const onStop = () => setPlaying(false);
+    player.addEventListener("play", onPlay);
+    player.addEventListener("pause", onStop);
+    player.addEventListener("ended", onStop);
+    return () => {
+      player.removeEventListener("play", onPlay);
+      player.removeEventListener("pause", onStop);
+      player.removeEventListener("ended", onStop);
+    };
+  }, [setPlaying]);
 
   useEffect(() => {
     playerRef.current?.seekTo(playheadFrame);

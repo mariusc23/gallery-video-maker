@@ -24,7 +24,11 @@ export class VideoExporter {
     this.canvas = document.createElement("canvas");
     this.canvas.width = this.config.width;
     this.canvas.height = this.config.height;
-    this.renderer = new CanvasRenderer(this.config.width, this.config.height);
+    this.renderer = new CanvasRenderer(
+      this.config.width,
+      this.config.height,
+      options.settings
+    );
   }
 
   cancel(): void {

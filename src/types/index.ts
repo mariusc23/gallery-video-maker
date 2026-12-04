@@ -20,6 +20,7 @@ export interface AudioTrack {
 export type CaptionPosition = "bottom" | "center" | "top";
 
 export interface CaptionStyle {
+  background?: boolean; // dark box behind the text
   color: string;
   fontFamily: string;
   scale: number; // 1 = default size
@@ -118,6 +119,7 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
   aspectRatio: "16:9",
   backgroundColor: "#000000",
   captionStyle: {
+    background: false,
     color: "#ffffff",
     fontFamily: "Inter, system-ui, sans-serif",
     scale: 1,
