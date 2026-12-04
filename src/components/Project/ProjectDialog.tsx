@@ -1,5 +1,5 @@
 import { CheckCircle2, FolderOpen, Loader2, Save, XCircle } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -11,20 +11,27 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
-import { type ProjectProgress, useProject } from "@/project/useProject";
+import {
+  PROJECT_FILE_EXTENSION,
+  type ProjectProgress,
+  useProject,
+} from "@/project/useProject";
 
 interface ProjectDialogProps {
   mode: "load" | "save";
   onOpenChange: (open: boolean) => void;
   open: boolean;
+  pendingFile?: File | null;
 }
 
 export function ProjectDialog({
   mode,
   onOpenChange,
   open,
+  pendingFile,
 }: ProjectDialogProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const loadedPendingFileRef = useRef<File | null>(null);
   const {
     canSave,
     isProcessing,
@@ -33,6 +40,13 @@ export function ProjectDialog({
     resetProgress,
     saveProject,
   } = useProject();
+
+  useEffect(() => {
+    if (!open || !pendingFile) return;
+    if (loadedPendingFileRef.current === pendingFile) return;
+    loadedPendingFileRef.current = pendingFile;
+    void loadProject(pendingFile);
+  }, [loadProject, open, pendingFile]);
 
   const handleSave = async () => {
     await saveProject();
@@ -77,8 +91,8 @@ export function ProjectDialog({
           {!isProcessing && !showResults ? (
             <>
               <div className="text-muted-foreground py-4 text-center text-sm">
-                Your project will be saved as a .zip file that can be loaded
-                later.
+                Your project will be saved as a {PROJECT_FILE_EXTENSION} file
+                that can be loaded later.
               </div>
               <DialogFooter>
                 <Button onClick={handleClose} variant="outline">
@@ -121,14 +135,14 @@ export function ProjectDialog({
         {!isProcessing && !showResults ? (
           <>
             <input
-              accept=".zip,application/zip"
+              accept={`${PROJECT_FILE_EXTENSION},.zip,application/zip`}
               className="hidden"
               onChange={handleFileSelect}
               ref={fileInputRef}
               type="file"
             />
             <div className="text-muted-foreground py-4 text-center text-sm">
-              Select a .zip project file to load.
+              Select a {PROJECT_FILE_EXTENSION} project file to load.
             </div>
             <DialogFooter>
               <Button onClick={handleClose} variant="outline">

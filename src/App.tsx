@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { SlideEditor } from "@/components/Editor/SlideEditor";
 import { ExportDialog } from "@/components/Export/ExportDialog";
@@ -17,12 +17,27 @@ function App() {
   const [isSaveDialogOpen, setIsSaveDialogOpen] = useState(false);
   const [isLoadDialogOpen, setIsLoadDialogOpen] = useState(false);
   const [isLoadConfirmOpen, setIsLoadConfirmOpen] = useState(false);
+  const [launchedFile, setLaunchedFile] = useState<File | null>(null);
   const [initialSelectedPhotoIds, setInitialSelectedPhotoIds] = useState<
     string[]
   >([]);
 
   const photos = useGalleryStore((state) => state.photos);
   const hasExistingContent = Object.keys(photos).length > 0;
+
+  useEffect(() => {
+    window.launchQueue?.setConsumer(async ({ files }) => {
+      if (files.length === 0) return;
+      setLaunchedFile(await files[0].getFile());
+      const hasPhotos =
+        Object.keys(useGalleryStore.getState().photos).length > 0;
+      if (hasPhotos) {
+        setIsLoadConfirmOpen(true);
+      } else {
+        setIsLoadDialogOpen(true);
+      }
+    });
+  }, []);
 
   const handleOpenMediaLibrary = () => {
     setInitialSelectedPhotoIds([]);
@@ -88,11 +103,18 @@ function App() {
       />
       <ProjectDialog
         mode="load"
-        onOpenChange={setIsLoadDialogOpen}
+        onOpenChange={(open) => {
+          setIsLoadDialogOpen(open);
+          if (!open) setLaunchedFile(null);
+        }}
         open={isLoadDialogOpen}
+        pendingFile={launchedFile}
       />
       <LoadConfirmDialog
-        onCancel={() => setIsLoadConfirmOpen(false)}
+        onCancel={() => {
+          setIsLoadConfirmOpen(false);
+          setLaunchedFile(null);
+        }}
         onConfirm={handleConfirmLoad}
         open={isLoadConfirmOpen}
       />

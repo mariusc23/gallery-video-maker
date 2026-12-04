@@ -6,6 +6,8 @@ import { revokePhotoUrls } from "@/utils/photoUtils";
 import { deserializeProject } from "./deserialize";
 import { serializeProject } from "./serialize";
 
+export const PROJECT_FILE_EXTENSION = ".gallery";
+
 export interface ProjectProgress {
   current: number;
   error?: string;
@@ -52,7 +54,7 @@ export function useProject() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `gallery-project-${Date.now()}.zip`;
+      a.download = `gallery-project-${Date.now()}${PROJECT_FILE_EXTENSION}`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

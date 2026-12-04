@@ -1,4 +1,8 @@
-import { FaceDetector, FilesetResolver } from "@mediapipe/tasks-vision";
+import { FaceDetector } from "@mediapipe/tasks-vision";
+import wasmLoaderPath from "@mediapipe/tasks-vision/vision_wasm_internal.js?url";
+import wasmBinaryPath from "@mediapipe/tasks-vision/vision_wasm_internal.wasm?url";
+
+import faceModelPath from "@/assets/models/blaze_face_short_range.tflite?url";
 
 export interface FaceCenter {
   x: number; // 0-1, normalized to image width
@@ -61,18 +65,16 @@ async function getDetector(): Promise<FaceDetector | null> {
 
   initPromise = (async () => {
     try {
-      const vision = await FilesetResolver.forVisionTasks(
-        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
+      faceDetector = await FaceDetector.createFromOptions(
+        { wasmBinaryPath, wasmLoaderPath },
+        {
+          baseOptions: {
+            delegate: "GPU",
+            modelAssetPath: faceModelPath,
+          },
+          runningMode: "IMAGE",
+        }
       );
-
-      faceDetector = await FaceDetector.createFromOptions(vision, {
-        baseOptions: {
-          delegate: "GPU",
-          modelAssetPath:
-            "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
-        },
-        runningMode: "IMAGE",
-      });
 
       return faceDetector;
     } catch (error) {

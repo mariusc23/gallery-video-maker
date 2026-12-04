@@ -2,6 +2,7 @@ import { Download, FolderOpen, Images, Save } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { UpdateButton } from "@/components/UpdateButton";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 interface NavbarProps {
@@ -42,6 +43,7 @@ export function Navbar({
         )}
 
         <div className="ml-auto flex gap-2">
+          <UpdateButton />
           <Button onClick={onLoadProject} size="sm" variant="ghost">
             <FolderOpen className="mr-2 h-4 w-4" />
             Load
