@@ -1,6 +1,6 @@
 import type { Slide } from "@/types";
 
-import { COLLAGE_LAYOUTS } from "@/data/layouts";
+import { COLLAGE_LAYOUTS, isTitleSlide } from "@/data/layouts";
 
 import { generateId } from "./photoUtils";
 
@@ -13,13 +13,17 @@ export function splitSlidesForLayout(
   newLayoutId: string
 ): Slide[] {
   const newLayout = COLLAGE_LAYOUTS.find((l) => l.id === newLayoutId);
-  if (!newLayout) {
+  if (!newLayout || newLayout.photoCount === 0) {
     return slides;
   }
 
   const newSlides: Slide[] = [];
 
   for (const slide of slides) {
+    if (isTitleSlide(slide)) {
+      newSlides.push(slide);
+      continue;
+    }
     const currentPhotos = slide.photoIds.filter((id) => id && id !== "");
 
     // If photos fit in new layout or fewer, update in place

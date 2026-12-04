@@ -5,14 +5,16 @@ import type {
   Photo,
   ProjectSettings,
   Slide,
+  SlideCaption,
   SlotCropConfig,
 } from "@/types";
 
-import { COLLAGE_LAYOUTS } from "@/data/layouts";
+import { COLLAGE_LAYOUTS, isTitleSlide } from "@/data/layouts";
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SLOT_CROP } from "@/types";
 import { isVideo, normalizeSlides } from "@/utils/clipTiming";
 import { getInitialSlotCrop } from "@/utils/cropUtils";
 import { createPhotoFromFile, generateId } from "@/utils/photoUtils";
+import { makeTitleSlide } from "@/utils/titleSlides";
 
 import { connectHistory, recordChange } from "./history";
 
@@ -40,6 +42,10 @@ export interface GalleryStore {
   getSlideAtFrame: (frame: number) => null | Slide;
   // Computed
   getTotalDuration: () => number;
+  insertTitleSlide: (
+    afterSlideId: null | string,
+    caption?: Partial<SlideCaption>
+  ) => string;
   isPlaying: boolean;
   // State
   photos: Record<string, Photo>;
@@ -63,6 +69,7 @@ export interface GalleryStore {
   slides: Slide[];
   toggleSlideSelection: (slideId: string) => void;
 
+  updateCaptions: (slideIds: string[], updates: Partial<SlideCaption>) => void;
   updateSettings: (updates: Partial<ProjectSettings>) => void;
   updateSlide: (slideId: string, updates: Partial<Slide>) => void;
   updateSlotCrop: (
@@ -199,9 +206,19 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
             console.error("Layout not found:", newLayoutId);
             return state;
           }
+          if (newLayout.photoCount === 0) return state;
+
+          const titleSlideIds = slides
+            .filter((s) => slideIds.includes(s.id) && isTitleSlide(s))
+            .map((s) => s.id);
+          const photoSlideIds = slideIds.filter(
+            (id) => !titleSlideIds.includes(id)
+          );
 
           // Get selected slides
-          const selectedSlides = slides.filter((s) => slideIds.includes(s.id));
+          const selectedSlides = slides.filter((s) =>
+            photoSlideIds.includes(s.id)
+          );
 
           if (selectedSlides.length === 0) {
             return state;
@@ -209,12 +226,17 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
 
           // Collect all photos from selected slides (excluding empty slots)
           const allPhotos: string[] = [];
+          const captionAtPhoto = new Map<number, SlideCaption>();
           selectedSlides.forEach((slide) => {
+            const firstPhotoIndex = allPhotos.length;
             slide.photoIds.forEach((photoId) => {
               if (photoId && photoId !== "") {
                 allPhotos.push(photoId);
               }
             });
+            if (slide.caption && allPhotos.length > firstPhotoIndex) {
+              captionAtPhoto.set(firstPhotoIndex, slide.caption);
+            }
           });
 
           // Create new slides with redistributed photos
@@ -224,10 +246,12 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
           // Keep creating slides until we run out of photos
           while (photoIndex < allPhotos.length) {
             const photoIds: string[] = [];
+            let caption: SlideCaption | undefined;
 
             // Fill this slide with photos
             for (let i = 0; i < newLayout.photoCount; i++) {
               if (photoIndex < allPhotos.length) {
+                caption ??= captionAtPhoto.get(photoIndex);
                 photoIds.push(allPhotos[photoIndex]);
                 photoIndex++;
               } else {
@@ -239,6 +263,7 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
             // Use properties from the first selected slide as template
             const templateSlide = selectedSlides[0];
             newSlides.push({
+              ...(caption ? { caption } : {}),
               duration: templateSlide.duration,
               id: generateId(),
               layoutId: newLayoutId,
@@ -250,16 +275,21 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
           // Replace selected slides with new slides in the timeline
           // Find the index of the first selected slide
           const firstSelectedIndex = slides.findIndex((s) =>
-            slideIds.includes(s.id)
+            photoSlideIds.includes(s.id)
           );
 
           // Remove all selected slides and insert new ones at the first position
-          const updatedSlides = slides.filter((s) => !slideIds.includes(s.id));
+          const updatedSlides = slides.filter(
+            (s) => !photoSlideIds.includes(s.id)
+          );
           updatedSlides.splice(firstSelectedIndex, 0, ...newSlides);
 
           return {
             currentSlideId: newSlides[0]?.id ?? null,
-            selectedSlideIds: new Set(newSlides.map((slide) => slide.id)),
+            selectedSlideIds: new Set([
+              ...newSlides.map((slide) => slide.id),
+              ...titleSlideIds,
+            ]),
             slides: updatedSlides,
           };
         })
@@ -373,6 +403,7 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
         console.error("Layout not found:", selectedLayoutId);
         return;
       }
+      if (layout.photoCount === 0) return;
 
       // Chunk photos into groups matching layout photo count
       const chunks: string[][] = [];
@@ -464,6 +495,23 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
       return slides.reduce((total, slide) => total + slide.duration, 0);
     },
 
+    insertTitleSlide: (afterSlideId, caption) => {
+      const slide = makeTitleSlide(caption);
+      recordChange("Add title slide", () =>
+        set((state) => {
+          const index = state.slides.findIndex((s) => s.id === afterSlideId);
+          const slides = [...state.slides];
+          slides.splice(index === -1 ? slides.length : index + 1, 0, slide);
+          return {
+            currentSlideId: slide.id,
+            selectedSlideIds: new Set([slide.id]),
+            slides,
+          };
+        })
+      );
+      return slide.id;
+    },
+
     isPlaying: false,
 
     // Initial state
@@ -481,12 +529,11 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
               delete photos[id];
             });
 
-            // Remove slides that use these photos (keep slides that still have some photos)
-            const slides = state.slides.filter((slide) => {
-              return !slide.photoIds.every(
-                (id) => photoIds.includes(id) || !id || id === ""
-              );
-            });
+            const slides = state.slides.filter(
+              (slide) =>
+                !slide.photoIds.some((id) => photoIds.includes(id)) ||
+                slide.photoIds.some((id) => id && !photoIds.includes(id))
+            );
 
             return { photos, slides };
           })
@@ -650,6 +697,18 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
         }
         return { selectedSlideIds };
       });
+    },
+
+    updateCaptions: (slideIds: string[], updates: Partial<SlideCaption>) => {
+      recordChange("Edit captions", () =>
+        set((state) => ({
+          slides: state.slides.map((slide) =>
+            slide.caption && slideIds.includes(slide.id)
+              ? { ...slide, caption: { ...slide.caption, ...updates } }
+              : slide
+          ),
+        }))
+      );
     },
 
     updateSettings: (updates: Partial<ProjectSettings>) => {
