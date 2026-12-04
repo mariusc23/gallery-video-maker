@@ -1,7 +1,8 @@
 import { create, type StoreApi } from "zustand";
 
-import type { Photo, Slide } from "@/types";
+import type { AudioTrack, Photo, ProjectSettings, Slide } from "@/types";
 
+import { DEFAULT_PROJECT_SETTINGS } from "@/types";
 import { normalizeSlides } from "@/utils/clipTiming";
 import { revokePhotoUrls } from "@/utils/photoUtils";
 
@@ -11,7 +12,16 @@ export const HISTORY_LIMIT = 100;
 export const MERGE_WINDOW_MS = 1000;
 
 export interface GalleryDocument {
+  audioTracks: AudioTrack[];
   photos: Record<string, Photo>;
+  settings: ProjectSettings;
+  slides: Slide[];
+}
+
+export interface GalleryDocumentInput {
+  audioTracks?: AudioTrack[];
+  photos: Record<string, Photo>;
+  settings?: Partial<ProjectSettings>;
   slides: Slide[];
 }
 
@@ -66,18 +76,35 @@ export function connectHistory(galleryStore: StoreApi<GalleryStore>): void {
   if (!import.meta.env.DEV) return;
   galleryStore.subscribe((state, previous) => {
     if (pending || isApplying) return;
-    if (state.photos !== previous.photos || state.slides !== previous.slides) {
+    if (documentChanged(state, previous)) {
       console.error(
-        "Photos or slides changed outside recordChange, so undo cannot revert it."
+        "The document changed outside recordChange, so undo cannot revert it."
       );
     }
   });
+}
+
+export function documentChanged(
+  a: GalleryDocument,
+  b: GalleryDocument
+): boolean {
+  return (
+    a.audioTracks !== b.audioTracks ||
+    a.photos !== b.photos ||
+    a.settings !== b.settings ||
+    a.slides !== b.slides
+  );
 }
 
 export function endGesture(): void {
   if (!isGestureActive) return;
   isGestureActive = false;
   commit(undefined);
+}
+
+export function pickDocument(state: GalleryDocument): GalleryDocument {
+  const { audioTracks, photos, settings, slides } = state;
+  return { audioTracks, photos, settings, slides };
 }
 
 export function recordChange<T>(
@@ -104,7 +131,13 @@ export function redo(): void {
   publish();
 }
 
-export function replaceDocument(document: GalleryDocument): void {
+export function replaceDocument(input: GalleryDocumentInput): void {
+  const document: GalleryDocument = {
+    audioTracks: input.audioTracks ?? [],
+    photos: input.photos,
+    settings: { ...DEFAULT_PROJECT_SETTINGS, ...input.settings },
+    slides: input.slides,
+  };
   const dropped = [
     readDocument(),
     ...documentsIn(past),
@@ -118,16 +151,18 @@ export function replaceDocument(document: GalleryDocument): void {
   isApplying = true;
   try {
     galleryStore().setState({
+      audioTracks: document.audioTracks,
       currentSlideId: null,
       photos: document.photos,
       playheadFrame: 0,
       selectedSlideIds: new Set(),
+      settings: document.settings,
       slides: normalizeSlides(document.slides, document.photos),
     });
   } finally {
     isApplying = false;
   }
-  releasePhotos(dropped);
+  releaseMedia(dropped);
   publish();
 }
 
@@ -165,6 +200,7 @@ function apply(document: GalleryDocument, selection: Selection): void {
   isApplying = true;
   try {
     galleryStore().setState((state) => ({
+      audioTracks: document.audioTracks,
       currentSlideId,
       photos: document.photos,
       playheadFrame: Math.min(
@@ -172,6 +208,7 @@ function apply(document: GalleryDocument, selection: Selection): void {
         Math.max(0, totalFrames - 1)
       ),
       selectedSlideIds,
+      settings: document.settings,
       slides: document.slides,
     }));
   } finally {
@@ -194,10 +231,7 @@ function commit(mergeKey: string | undefined): void {
 
   const after = readDocument();
   if (isSameDocument(after, change.before)) {
-    if (
-      after.photos !== change.before.photos ||
-      after.slides !== change.before.slides
-    ) {
+    if (documentChanged(after, change.before)) {
       isApplying = true;
       try {
         galleryStore().setState(change.before);
@@ -239,7 +273,7 @@ function commit(mergeKey: string | undefined): void {
     dropped.push(...documentsIn(past.splice(0, 1)));
   }
 
-  releasePhotos(dropped);
+  releaseMedia(dropped);
   publish();
 }
 
@@ -253,6 +287,11 @@ function galleryStore(): StoreApi<GalleryStore> {
 }
 
 function isSameDocument(a: GalleryDocument, b: GalleryDocument): boolean {
+  if (a.settings !== b.settings) return false;
+  if (a.audioTracks.length !== b.audioTracks.length) return false;
+  if (a.audioTracks.some((track, index) => track !== b.audioTracks[index])) {
+    return false;
+  }
   if (a.slides.length !== b.slides.length) return false;
   if (a.slides.some((slide, index) => slide !== b.slides[index])) return false;
   const photoIds = Object.keys(a.photos);
@@ -268,8 +307,7 @@ function publish(): void {
 }
 
 function readDocument(): GalleryDocument {
-  const { photos, slides } = galleryStore().getState();
-  return { photos, slides };
+  return pickDocument(galleryStore().getState());
 }
 
 function readSelection(): Selection {
@@ -277,24 +315,43 @@ function readSelection(): Selection {
   return { currentSlideId, selectedSlideIds };
 }
 
-function releasePhotos(dropped: GalleryDocument[]): void {
-  const candidates = new Set<Photo>();
+function releaseMedia(dropped: GalleryDocument[]): void {
+  const documents = [
+    pickDocument(galleryStore().getState()),
+    ...documentsIn(past),
+    ...documentsIn(future),
+    ...(pending ? [pending.before] : []),
+  ];
+
+  const photoCandidates = new Set<Photo>();
+  const trackCandidates = new Set<AudioTrack>();
   for (const document of dropped) {
-    for (const photo of Object.values(document.photos)) candidates.add(photo);
+    for (const photo of Object.values(document.photos)) {
+      photoCandidates.add(photo);
+    }
+    for (const track of document.audioTracks) trackCandidates.add(track);
   }
-  if (candidates.size === 0) return;
 
-  const photoMaps = new Set<Record<string, Photo>>([
-    galleryStore().getState().photos,
-  ]);
-  for (const document of [...documentsIn(past), ...documentsIn(future)]) {
-    photoMaps.add(document.photos);
+  if (photoCandidates.size > 0) {
+    const retainedUrls = new Set<string>();
+    for (const document of documents) {
+      for (const photo of Object.values(document.photos)) {
+        retainedUrls.add(photo.url);
+      }
+    }
+    revokePhotoUrls(
+      [...photoCandidates].filter((photo) => !retainedUrls.has(photo.url))
+    );
   }
-  if (pending) photoMaps.add(pending.before.photos);
 
-  const retained = new Set<Photo>();
-  for (const photos of photoMaps) {
-    for (const photo of Object.values(photos)) retained.add(photo);
+  if (trackCandidates.size > 0) {
+    const retainedUrls = new Set(
+      documents.flatMap((document) =>
+        document.audioTracks.map((track) => track.url)
+      )
+    );
+    for (const track of trackCandidates) {
+      if (!retainedUrls.has(track.url)) URL.revokeObjectURL(track.url);
+    }
   }
-  revokePhotoUrls([...candidates].filter((photo) => !retained.has(photo)));
 }

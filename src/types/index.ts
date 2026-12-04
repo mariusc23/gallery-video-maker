@@ -1,4 +1,51 @@
+export type AspectRatioId = "1:1" | "9:16" | "16:9";
+
+export interface AudioTrack {
+  beats?: number[]; // seconds from the start of the file
+  bpm?: number;
+  duckUnderClips: boolean;
+  duration: number; // seconds, length of the whole file
+  fadeIn: number; // seconds
+  fadeOut: number; // seconds
+  file: File;
+  id: string;
+  name: string;
+  startTime: number; // seconds, position on the timeline
+  trimEnd?: number; // seconds from the start of the file
+  trimStart: number; // seconds from the start of the file
+  url: string;
+  volume: number; // 0-1
+}
+
+export type CaptionPosition = "bottom" | "center" | "top";
+
+export interface CaptionStyle {
+  color: string;
+  fontFamily: string;
+  scale: number; // 1 = default size
+  shadow: boolean;
+}
+
+// Normalized 0-1 box, origin at the top-left of the image
+export interface FaceBox {
+  height: number;
+  width: number;
+  x: number;
+  y: number;
+}
+
+export interface GeoLocation {
+  latitude: number;
+  longitude: number;
+}
+
 export type MediaKind = "image" | "video";
+
+export interface MotionFrame {
+  offsetX: number; // -1 to 1, same meaning as SlotCropConfig.offsetX
+  offsetY: number; // -1 to 1, same meaning as SlotCropConfig.offsetY
+  scale: number; // 1 = the cover crop, greater than 1 zooms in
+}
 
 // Crop configuration for a photo slot
 export type ObjectFit = "contain" | "cover";
@@ -7,23 +54,46 @@ export type ObjectFit = "contain" | "cover";
 export interface Photo {
   aspectRatio: number;
   faceCenter?: { x: number; y: number }; // Normalized 0-1 position of detected face center
+  faces?: FaceBox[];
   file: File;
+  hash?: string; // perceptual hash, hex
   height: number;
   id: string;
   kind: MediaKind;
+  location?: GeoLocation;
+  takenAt?: number; // ms since epoch, from EXIF or file metadata
   thumbnail: string; // base64 data URL for thumbnails
   url: string; // Object URL for display
   video?: VideoInfo;
   width: number;
 }
 
+export interface ProjectSettings {
+  aspectRatio: AspectRatioId;
+  backgroundColor: string;
+  captionStyle: CaptionStyle;
+  themeId?: string;
+}
+
+export interface SlideCaption {
+  position: CaptionPosition;
+  subtitle?: string;
+  text: string;
+}
+
 export interface SlotCropConfig {
+  motion?: SlotMotion;
   muted?: boolean;
   objectFit: ObjectFit;
   offsetX: number; // -1 to 1, 0 = centered
   offsetY: number; // -1 to 1, 0 = centered
   trimEnd?: number; // in frames at 30fps from the start of the clip
   trimStart?: number; // in frames at 30fps from the start of the clip
+}
+
+export interface SlotMotion {
+  end: MotionFrame;
+  start: MotionFrame;
 }
 
 export interface TransitionConfig {
@@ -43,6 +113,17 @@ export interface VideoInfo {
   hasAudio: boolean;
   startTime: number; // seconds, timestamp of the first frame in the file
 }
+
+export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
+  aspectRatio: "16:9",
+  backgroundColor: "#000000",
+  captionStyle: {
+    color: "#ffffff",
+    fontFamily: "Inter, system-ui, sans-serif",
+    scale: 1,
+    shadow: true,
+  },
+};
 
 export const DEFAULT_SLOT_CROP: SlotCropConfig = {
   objectFit: "cover",
@@ -81,6 +162,8 @@ export interface LayoutSlot {
 
 // Slide type - all slides are now treated as layouts with photo slots
 export interface Slide {
+  backgroundColor?: string;
+  caption?: SlideCaption;
   duration: number; // in frames at 30fps
   id: string;
   layoutId: string;

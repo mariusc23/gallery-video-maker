@@ -1,4 +1,25 @@
-import type { Photo, Slide, VideoInfo } from "@/types";
+import type { AudioTrack, Photo, Slide, VideoInfo } from "@/types";
+
+export function makeAudioTrack(
+  id: string,
+  duration = 60,
+  overrides: Partial<AudioTrack> = {}
+): AudioTrack {
+  return {
+    duckUnderClips: true,
+    duration,
+    fadeIn: 0,
+    fadeOut: 0,
+    file: new File([id], `${id}.mp3`, { type: "audio/mpeg" }),
+    id,
+    name: id,
+    startTime: 0,
+    trimStart: 0,
+    url: `blob:${id}`,
+    volume: 1,
+    ...overrides,
+  };
+}
 
 export function makePhoto(id: string, aspectRatio = 1.5): Photo {
   return {

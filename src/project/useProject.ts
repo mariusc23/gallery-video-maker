@@ -31,17 +31,17 @@ export function useProject() {
       });
 
       try {
-        const { photos: newPhotos, slides: newSlides } =
-          await deserializeProject(file, (p) => {
-            setProgress({
-              current: p.current,
-              percentage: Math.round((p.current / p.total) * 100),
-              status: "deserializing",
-              total: p.total,
-            });
+        const loaded = await deserializeProject(file, (p) => {
+          setProgress({
+            current: p.current,
+            percentage: Math.round((p.current / p.total) * 100),
+            status: "deserializing",
+            total: p.total,
           });
+        });
 
-        replaceDocument({ photos: newPhotos, slides: newSlides });
+        replaceDocument(loaded);
+        const newPhotos = loaded.photos;
         useDocumentStore.getState().markOpened(file.name, handle);
         if (handle) {
           rememberRecentProject(handle).catch((error) =>

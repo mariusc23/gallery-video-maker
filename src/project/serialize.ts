@@ -1,8 +1,14 @@
 import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
 
-import type { Photo, Slide } from "@/types";
+import type { GalleryDocument } from "@/store/history";
+import type { AudioTrack, Photo } from "@/types";
 
-import type { ProjectFile, SerializedPhoto } from "./types";
+import {
+  PROJECT_FILE_VERSION,
+  type ProjectFile,
+  type SerializedAudioTrack,
+  type SerializedPhoto,
+} from "./types";
 
 export interface SerializeProgress {
   current: number;
@@ -10,35 +16,58 @@ export interface SerializeProgress {
   total: number;
 }
 
+export function serializeAudioTrack(track: AudioTrack): SerializedAudioTrack {
+  return {
+    beats: track.beats,
+    bpm: track.bpm,
+    duckUnderClips: track.duckUnderClips,
+    duration: track.duration,
+    fadeIn: track.fadeIn,
+    fadeOut: track.fadeOut,
+    fileName: track.file.name || `${track.id}.mp3`,
+    id: track.id,
+    mimeType: track.file.type || "audio/mpeg",
+    name: track.name,
+    startTime: track.startTime,
+    trimEnd: track.trimEnd,
+    trimStart: track.trimStart,
+    volume: track.volume,
+  };
+}
+
 export function serializePhoto(photo: Photo): SerializedPhoto {
   return {
     aspectRatio: photo.aspectRatio,
     faceCenter: photo.faceCenter,
+    faces: photo.faces,
     fileName: photo.file?.name || `${photo.id}.jpg`,
+    hash: photo.hash,
     height: photo.height,
     id: photo.id,
     kind: photo.kind,
+    location: photo.location,
     mimeType: photo.file?.type || "image/jpeg",
+    takenAt: photo.takenAt,
     video: photo.video,
     width: photo.width,
   };
 }
 
 export async function serializeProject(
-  photos: Record<string, Photo>,
-  slides: Slide[],
+  document: GalleryDocument,
   onProgress?: (progress: SerializeProgress) => void
 ): Promise<Blob> {
-  const photoArray = Object.values(photos);
-  const total = photoArray.length;
+  const photoArray = Object.values(document.photos);
+  const total = photoArray.length + document.audioTracks.length;
 
-  // Build project metadata
   const projectData: ProjectFile = {
+    audioTracks: document.audioTracks.map(serializeAudioTrack),
     createdAt: new Date().toISOString(),
     photos: photoArray.map(serializePhoto),
-    slides,
+    settings: document.settings,
+    slides: document.slides,
     updatedAt: new Date().toISOString(),
-    version: 1,
+    version: PROJECT_FILE_VERSION,
   };
 
   return new Promise((resolve, reject) => {
@@ -98,11 +127,41 @@ export async function serializeProject(
         await new Promise((r) => setTimeout(r, 0));
       }
 
+      for (let i = 0; i < document.audioTracks.length; i++) {
+        const track = document.audioTracks[i];
+        const audioFile = new ZipPassThrough(
+          `audio/${track.id}${audioExtension(track.file)}`
+        );
+        zipStream.add(audioFile);
+        audioFile.push(new Uint8Array(await track.file.arrayBuffer()), true);
+        onProgress?.({
+          current: photoArray.length + i + 1,
+          status: "serializing",
+          total,
+        });
+      }
+
       zipStream.end();
     };
 
     processPhotos().catch(reject);
   });
+}
+
+function audioExtension(file: File): string {
+  const extensions: Record<string, string> = {
+    "audio/aac": ".aac",
+    "audio/flac": ".flac",
+    "audio/mp4": ".m4a",
+    "audio/mpeg": ".mp3",
+    "audio/ogg": ".ogg",
+    "audio/wav": ".wav",
+    "audio/webm": ".weba",
+    "audio/x-m4a": ".m4a",
+    "audio/x-wav": ".wav",
+  };
+  const fromName = /\.[A-Za-z0-9]+$/.exec(file.name)?.[0];
+  return extensions[file.type] ?? fromName?.toLowerCase() ?? ".mp3";
 }
 
 function getExtension(photo: Photo): string {

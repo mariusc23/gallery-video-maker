@@ -17,6 +17,7 @@ import {
   type GalleryDocument,
   HISTORY_LIMIT,
   MERGE_WINDOW_MS,
+  pickDocument,
   recordChange,
   redo,
   replaceDocument,
@@ -53,13 +54,14 @@ const redoLabel = () => useHistoryStore.getState().redoLabel;
 let revokeObjectURL: MockInstance<typeof URL.revokeObjectURL>;
 
 function currentDocument(): GalleryDocument {
-  const { photos, slides } = gallery();
-  return { photos, slides };
+  return pickDocument(gallery());
 }
 
 function expectDocument(expected: GalleryDocument): void {
   expect(gallery().slides).toBe(expected.slides);
   expect(gallery().photos).toBe(expected.photos);
+  expect(gallery().audioTracks).toBe(expected.audioTracks);
+  expect(gallery().settings).toBe(expected.settings);
 }
 
 function makeSlide(id: string, photoIds: string[], layoutId = "single"): Slide {

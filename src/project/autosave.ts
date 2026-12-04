@@ -1,16 +1,18 @@
-import type { Photo, Slide } from "@/types";
+import type { AudioTrack, Photo, ProjectSettings, Slide } from "@/types";
 
-import { replaceDocument } from "@/store/history";
+import { documentChanged, replaceDocument } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
-import type { SerializedPhoto } from "./types";
+import type { SerializedAudioTrack, SerializedPhoto } from "./types";
 
 import { deleteValue, getValue, setValue } from "./db";
+import { restoreAudioTrack, restorePhotoMetadata } from "./deserialize";
 import { useDocumentStore } from "./documentStore";
-import { serializePhoto } from "./serialize";
+import { serializeAudioTrack, serializePhoto } from "./serialize";
 
 const SESSIONS_DIR = "sessions";
 const SESSION_FILE = "session.json";
+const AUDIO_DIR = "audio";
 const PHOTOS_DIR = "photos";
 const LOCK_PREFIX = "gallery-session:";
 const SESSION_ID_KEY = "gallery-session-id";
@@ -24,10 +26,12 @@ interface ClaimedSession {
 }
 
 interface SessionFile {
+  audioTracks?: SerializedAudioTrack[];
   fileName: null | string;
   isDirty: boolean;
   photos: StoredPhoto[];
   savedAt: number;
+  settings?: Partial<ProjectSettings>;
   slides: Slide[];
   version: 1;
 }
@@ -169,25 +173,36 @@ async function restoreSession({ data, dir, id }: ClaimedSession) {
         type: stored.mimeType,
       });
       photos[stored.id] = {
-        aspectRatio: stored.aspectRatio,
-        faceCenter: stored.faceCenter,
+        ...restorePhotoMetadata(stored),
         file,
-        height: stored.height,
-        id: stored.id,
-        kind: stored.kind ?? "image",
         thumbnail: stored.thumbnail,
         url: URL.createObjectURL(file),
-        video: stored.video,
-        width: stored.width,
       };
     } catch (error) {
       console.warn(`Autosaved photo ${stored.id} is missing`, error);
     }
   }
 
+  const audioDir = await dir.getDirectoryHandle(AUDIO_DIR, { create: true });
+  const audioTracks: AudioTrack[] = [];
+  for (const stored of data.audioTracks ?? []) {
+    try {
+      const blob = await (await audioDir.getFileHandle(stored.id)).getFile();
+      const file = new File([blob], stored.fileName, { type: stored.mimeType });
+      audioTracks.push(restoreAudioTrack(stored, file));
+    } catch (error) {
+      console.warn(`Autosaved audio ${stored.id} is missing`, error);
+    }
+  }
+
   const fileHandle =
     (await getValue<FileSystemFileHandle>(id).catch(() => undefined)) ?? null;
-  replaceDocument({ photos, slides: data.slides });
+  replaceDocument({
+    audioTracks,
+    photos,
+    settings: data.settings,
+    slides: data.slides,
+  });
   useDocumentStore.getState().markRestored({
     fileHandle,
     fileName: data.fileName,
@@ -212,6 +227,9 @@ async function watchSession({ dir, id }: ClaimedSession): Promise<void> {
   const photosDir = await dir.getDirectoryHandle(PHOTOS_DIR, { create: true });
   const writtenPhotoIds = new Set<string>();
   for await (const name of photosDir.keys()) writtenPhotoIds.add(name);
+  const audioDir = await dir.getDirectoryHandle(AUDIO_DIR, { create: true });
+  const writtenAudioIds = new Set<string>();
+  for await (const name of audioDir.keys()) writtenAudioIds.add(name);
 
   let version = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -220,7 +238,8 @@ async function watchSession({ dir, id }: ClaimedSession): Promise<void> {
   let persistenceRequested = false;
 
   const write = async (writtenVersion: number) => {
-    const { photos, slides } = useGalleryStore.getState();
+    const { audioTracks, photos, settings, slides } =
+      useGalleryStore.getState();
     const document = useDocumentStore.getState();
 
     for (const photo of Object.values(photos)) {
@@ -233,8 +252,19 @@ async function watchSession({ dir, id }: ClaimedSession): Promise<void> {
       await photosDir.removeEntry(photoId).catch(() => {});
       writtenPhotoIds.delete(photoId);
     }
+    for (const track of audioTracks) {
+      if (writtenAudioIds.has(track.id)) continue;
+      await writeFile(audioDir, track.id, track.file);
+      writtenAudioIds.add(track.id);
+    }
+    for (const trackId of [...writtenAudioIds]) {
+      if (audioTracks.some((track) => track.id === trackId)) continue;
+      await audioDir.removeEntry(trackId).catch(() => {});
+      writtenAudioIds.delete(trackId);
+    }
 
     const session: SessionFile = {
+      audioTracks: audioTracks.map(serializeAudioTrack),
       fileName: document.fileName,
       isDirty: document.isDirty,
       photos: Object.values(photos).map((photo) => ({
@@ -242,6 +272,7 @@ async function watchSession({ dir, id }: ClaimedSession): Promise<void> {
         thumbnail: photo.thumbnail,
       })),
       savedAt: Date.now(),
+      settings,
       slides,
       version: 1,
     };
@@ -276,9 +307,7 @@ async function watchSession({ dir, id }: ClaimedSession): Promise<void> {
   };
 
   useGalleryStore.subscribe((state, previous) => {
-    if (state.photos !== previous.photos || state.slides !== previous.slides) {
-      schedule();
-    }
+    if (documentChanged(state, previous)) schedule();
   });
   useDocumentStore.subscribe((state, previous) => {
     if (

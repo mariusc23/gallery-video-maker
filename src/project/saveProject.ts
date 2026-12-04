@@ -1,3 +1,4 @@
+import { pickDocument } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 import {
@@ -17,7 +18,8 @@ import { serializeProject } from "./serialize";
 import { PROJECT_FILE_EXTENSION } from "./types";
 
 export async function saveProject({ saveAs }: { saveAs: boolean }) {
-  const { photos, slides } = useGalleryStore.getState();
+  const saved = pickDocument(useGalleryStore.getState());
+  const { photos } = saved;
   const document = useDocumentStore.getState();
   if (Object.keys(photos).length === 0) return;
   if (document.saveStatus.state === "saving") return;
@@ -36,7 +38,7 @@ export async function saveProject({ saveAs }: { saveAs: boolean }) {
     }
 
     setStatus({ percentage: 0, state: "saving" });
-    const blob = await serializeProject(photos, slides, (p) =>
+    const blob = await serializeProject(saved, (p) =>
       setStatus({
         percentage: Math.round((p.current / p.total) * 100),
         state: "saving",
@@ -56,7 +58,7 @@ export async function saveProject({ saveAs }: { saveAs: boolean }) {
 
     useDocumentStore
       .getState()
-      .markSaved({ photos, slides }, handle?.name ?? suggestedName, handle);
+      .markSaved(saved, handle?.name ?? suggestedName, handle);
   } catch (error) {
     setStatus({
       error: error instanceof Error ? error.message : "Save failed",

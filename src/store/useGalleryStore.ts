@@ -1,9 +1,15 @@
 import { create } from "zustand";
 
-import type { Photo, Slide, SlotCropConfig } from "@/types";
+import type {
+  AudioTrack,
+  Photo,
+  ProjectSettings,
+  Slide,
+  SlotCropConfig,
+} from "@/types";
 
 import { COLLAGE_LAYOUTS } from "@/data/layouts";
-import { DEFAULT_SLOT_CROP } from "@/types";
+import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SLOT_CROP } from "@/types";
 import { isVideo, normalizeSlides } from "@/utils/clipTiming";
 import { getInitialSlotCrop } from "@/utils/cropUtils";
 import { createPhotoFromFile, generateId } from "@/utils/photoUtils";
@@ -14,6 +20,7 @@ export interface GalleryStore {
   // Photo actions
   addPhotos: (files: File[]) => Promise<string[]>;
   addPhotosToSelectedSlides: (photoIds: string[]) => void;
+  audioTracks: AudioTrack[];
   batchChangeLayout: (slideIds: string[], newLayoutId: string) => void;
   // Batch actions
   batchUpdateSlides: (
@@ -52,9 +59,11 @@ export interface GalleryStore {
   setPlayheadFrame: (frame: number) => void;
   setPlaying: (playing: boolean) => void;
 
+  settings: ProjectSettings;
   slides: Slide[];
   toggleSlideSelection: (slideId: string) => void;
 
+  updateSettings: (updates: Partial<ProjectSettings>) => void;
   updateSlide: (slideId: string, updates: Partial<Slide>) => void;
   updateSlotCrop: (
     slideId: string,
@@ -180,6 +189,7 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
         })
       );
     },
+    audioTracks: [],
     batchChangeLayout: (slideIds: string[], newLayoutId: string) => {
       recordChange("Change layout", () =>
         set((state) => {
@@ -348,6 +358,7 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
           }))
       );
     },
+
     // Slide actions
     createSlidesFromPhotos: (photoIds: string[], layoutId?: string) => {
       const { photos } = get();
@@ -625,6 +636,8 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
       set({ isPlaying: playing });
     },
 
+    settings: DEFAULT_PROJECT_SETTINGS,
+
     slides: [],
 
     toggleSlideSelection: (slideId: string) => {
@@ -637,6 +650,14 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
         }
         return { selectedSlideIds };
       });
+    },
+
+    updateSettings: (updates: Partial<ProjectSettings>) => {
+      recordChange(
+        "Change project settings",
+        () => set((state) => ({ settings: { ...state.settings, ...updates } })),
+        { mergeKey: `settings:${Object.keys(updates).sort().join(",")}` }
+      );
     },
 
     updateSlide: (slideId: string, updates: Partial<Slide>) => {

@@ -1,8 +1,17 @@
 import { strFromU8, unzip } from "fflate";
 
-import type { Photo, Slide } from "@/types";
+import type { GalleryDocument } from "@/store/history";
+import type { AudioTrack, Photo } from "@/types";
 
-import type { ProjectFile, SerializedPhoto } from "./types";
+import { DEFAULT_PROJECT_SETTINGS } from "@/types";
+
+import type {
+  ProjectFile,
+  SerializedAudioTrack,
+  SerializedPhoto,
+} from "./types";
+
+import { PROJECT_FILE_VERSION } from "./types";
 
 export interface DeserializeProgress {
   current: number;
@@ -10,15 +19,10 @@ export interface DeserializeProgress {
   total: number;
 }
 
-export interface DeserializeResult {
-  photos: Record<string, Photo>;
-  slides: Slide[];
-}
-
 export async function deserializeProject(
   file: File,
   onProgress?: (progress: DeserializeProgress) => void
-): Promise<DeserializeResult> {
+): Promise<GalleryDocument> {
   const arrayBuffer = await file.arrayBuffer();
 
   return new Promise((resolve, reject) => {
@@ -58,8 +62,14 @@ export async function deserializeProject(
           });
         }
 
+        const audioTracks = (projectData.audioTracks ?? []).map((track) =>
+          reconstructAudioTrack(track, files)
+        );
+
         resolve({
+          audioTracks,
           photos,
+          settings: { ...DEFAULT_PROJECT_SETTINGS, ...projectData.settings },
           slides: projectData.slides,
         });
       } catch (error) {
@@ -69,17 +79,73 @@ export async function deserializeProject(
   });
 }
 
+export function restoreAudioTrack(
+  serialized: SerializedAudioTrack,
+  file: File
+): AudioTrack {
+  return {
+    beats: serialized.beats,
+    bpm: serialized.bpm,
+    duckUnderClips: serialized.duckUnderClips,
+    duration: serialized.duration,
+    fadeIn: serialized.fadeIn,
+    fadeOut: serialized.fadeOut,
+    file,
+    id: serialized.id,
+    name: serialized.name,
+    startTime: serialized.startTime,
+    trimEnd: serialized.trimEnd,
+    trimStart: serialized.trimStart,
+    url: URL.createObjectURL(file),
+    volume: serialized.volume,
+  };
+}
+
+export function restorePhotoMetadata(
+  serialized: SerializedPhoto
+): Omit<Photo, "file" | "thumbnail" | "url"> {
+  return {
+    aspectRatio: serialized.aspectRatio,
+    faceCenter: serialized.faceCenter,
+    faces: serialized.faces,
+    hash: serialized.hash,
+    height: serialized.height,
+    id: serialized.id,
+    kind: serialized.kind ?? "image",
+    location: serialized.location,
+    takenAt: serialized.takenAt,
+    video: serialized.video,
+    width: serialized.width,
+  };
+}
+
 export function validateProjectFile(data: unknown): data is ProjectFile {
   if (!data || typeof data !== "object") return false;
   const obj = data as Record<string, unknown>;
 
   return (
-    obj.version === 1 &&
+    (obj.version === 1 || obj.version === PROJECT_FILE_VERSION) &&
     Array.isArray(obj.photos) &&
     Array.isArray(obj.slides) &&
     typeof obj.createdAt === "string" &&
     typeof obj.updatedAt === "string"
   );
+}
+
+function reconstructAudioTrack(
+  serialized: SerializedAudioTrack,
+  files: Record<string, Uint8Array>
+): AudioTrack {
+  const key = Object.keys(files).find((name) =>
+    name.startsWith(`audio/${serialized.id}.`)
+  );
+  if (!key) throw new Error(`Missing audio file for ${serialized.id}`);
+  const file = new File(
+    [files[key].buffer as ArrayBuffer],
+    serialized.fileName,
+    { type: serialized.mimeType }
+  );
+  return restoreAudioTrack(serialized, file);
 }
 
 function reconstructPhoto(
@@ -111,15 +177,9 @@ function reconstructPhoto(
   const thumbnail = files[thumbKey] ? strFromU8(files[thumbKey]) : "";
 
   return {
-    aspectRatio: serialized.aspectRatio,
-    faceCenter: serialized.faceCenter,
+    ...restorePhotoMetadata(serialized),
     file: photoFile,
-    height: serialized.height,
-    id: serialized.id,
-    kind: serialized.kind ?? "image",
     thumbnail,
     url,
-    video: serialized.video,
-    width: serialized.width,
   };
 }

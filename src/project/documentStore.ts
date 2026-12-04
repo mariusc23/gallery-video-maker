@@ -1,7 +1,10 @@
 import { create } from "zustand";
 
-import type { GalleryDocument } from "@/store/history";
-
+import {
+  documentChanged,
+  type GalleryDocument,
+  pickDocument,
+} from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 export type SaveStatus =
@@ -34,13 +37,11 @@ interface DocumentStore {
 }
 
 function currentDocument(): GalleryDocument {
-  const { photos, slides } = useGalleryStore.getState();
-  return { photos, slides };
+  return pickDocument(useGalleryStore.getState());
 }
 
 function isUnsaved(saved: GalleryDocument | null): boolean {
-  const { photos, slides } = useGalleryStore.getState();
-  return saved?.photos !== photos || saved.slides !== slides;
+  return !saved || documentChanged(saved, useGalleryStore.getState());
 }
 
 export const useDocumentStore = create<DocumentStore>((set) => ({
@@ -77,7 +78,7 @@ export const useDocumentStore = create<DocumentStore>((set) => ({
 }));
 
 useGalleryStore.subscribe((state, previous) => {
-  if (state.photos !== previous.photos || state.slides !== previous.slides) {
+  if (documentChanged(state, previous)) {
     useDocumentStore.setState((document) => ({
       isAutosaveCurrent: false,
       isDirty: isUnsaved(document.savedDocument),
