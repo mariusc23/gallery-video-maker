@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import type { AspectRatioId } from "@/types";
+
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,6 +30,15 @@ interface MediaLibraryDialogProps {
   open: boolean;
 }
 
+const AUTO_LAYOUT_HINTS: Record<AspectRatioId, string> = {
+  "1:1":
+    "Videos get their own slide, photos of the same orientation are paired",
+  "9:16":
+    "Videos and portrait photos get their own slide, landscape photos are stacked in pairs",
+  "16:9":
+    "Videos and landscape photos get their own slide, portrait photos are paired side by side",
+};
+
 export function MediaLibraryDialog({
   initialSelectedPhotoIds,
   onOpenChange,
@@ -50,10 +61,10 @@ export function MediaLibraryDialog({
   }, [initialSelectedPhotoIds]);
 
   const photos = useGalleryStore((state) => state.photos);
+  const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
   const photoList = Object.values(photos);
   const selectedSlideIds = useGalleryStore((state) => state.selectedSlideIds);
   const slides = useGalleryStore((state) => state.slides);
-  const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
 
   const createSlidesFromPhotos = useGalleryStore(
     (state) => state.createSlidesFromPhotos
@@ -238,7 +249,7 @@ export function MediaLibraryDialog({
                   </Select>
                   <p className="text-muted-foreground text-xs">
                     {selectedLayoutId === "auto"
-                      ? "Videos and landscape photos get their own slide, portrait photos are paired side by side"
+                      ? AUTO_LAYOUT_HINTS[aspectRatio]
                       : "Media will be divided into multiple slides based on the layout"}
                   </p>
                 </div>

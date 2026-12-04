@@ -12,12 +12,13 @@ import type {
 import { createAudioTrack } from "@/audio/audioFiles";
 import { fitSlidesToBeats, timelineBeats } from "@/audio/beats";
 import { trackTimelineEnd } from "@/audio/musicEnvelope";
-import { COLLAGE_LAYOUTS, isTitleSlide } from "@/data/layouts";
+import { COLLAGE_LAYOUTS, frameAspect, isTitleSlide } from "@/data/layouts";
 import { findTheme } from "@/data/themes";
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SLOT_CROP } from "@/types";
 import { applyTheme } from "@/utils/applyTheme";
 import { arrangeByDate, type ArrangeOptions } from "@/utils/arrangeByDate";
-import { isVideo, normalizeSlides } from "@/utils/clipTiming";
+import { planAutoLayout } from "@/utils/autoLayout";
+import { normalizeSlides } from "@/utils/clipTiming";
 import { getInitialSlotCrop } from "@/utils/cropUtils";
 import { type PhotoMetadata } from "@/utils/photoMetadata";
 import { createPhotoFromFile, generateId } from "@/utils/photoUtils";
@@ -384,31 +385,22 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
       set({ currentSlideId: null, selectedSlideIds: new Set() });
     },
     createSlidesAutoLayout: (photoIds: string[]) => {
-      const { photos } = get();
-      const newSlides: Slide[] = [];
-
+      const { photos, settings } = get();
       if (photoIds.length === 0) return;
+      const aspect = frameAspect(settings.aspectRatio);
 
-      // Helper to check if photo is landscape (aspectRatio >= 1)
-      const isLandscape = (photoId: string): boolean => {
-        const photo = photos[photoId];
-        return photo ? photo.aspectRatio >= 1 : true; // Default to landscape if photo not found
-      };
-
-      // Helper to create slide with face-based crop
-      const createSlide = (
-        layoutId: string,
-        slidePhotoIds: string[]
-      ): Slide => {
+      const newSlides = planAutoLayout(
+        photoIds,
+        photos,
+        settings.aspectRatio
+      ).map(({ layoutId, photoIds: slidePhotoIds }): Slide => {
         const layout = COLLAGE_LAYOUTS.find((l) => l.id === layoutId);
         const slotCrops = slidePhotoIds.map((photoId, idx) => {
-          const photo = photos[photoId];
           const slot = layout?.slots[idx];
           return slot
-            ? getInitialSlotCrop(photo, slot)
+            ? getInitialSlotCrop(photos[photoId], slot, aspect)
             : { ...DEFAULT_SLOT_CROP };
         });
-
         return {
           duration: 90,
           id: generateId(),
@@ -417,41 +409,7 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
           slotCrops,
           transition: { duration: 15, type: "fade" },
         };
-      };
-
-      let i = 0;
-      while (i < photoIds.length) {
-        const currentPhotoId = photoIds[i];
-        const nextPhotoId = photoIds[i + 1];
-
-        if (isVideo(photos[currentPhotoId]) || isLandscape(currentPhotoId)) {
-          // Landscape photo → single slide
-          newSlides.push(createSlide("single", [currentPhotoId]));
-          i++;
-        } else {
-          // Current photo is portrait
-          if (!nextPhotoId || isVideo(photos[nextPhotoId])) {
-            newSlides.push(createSlide("single", [currentPhotoId]));
-            i++;
-          } else if (!isLandscape(nextPhotoId)) {
-            // Next photo is also portrait → split-horizontal (50/50)
-            newSlides.push(
-              createSlide("split-horizontal", [currentPhotoId, nextPhotoId])
-            );
-            i += 2;
-          } else {
-            // Next photo is landscape → side-by-side with landscape in large slot
-            // Always use large-right to preserve photo order (current photo first, then next)
-            newSlides.push(
-              createSlide("side-by-side-large-right", [
-                currentPhotoId,
-                nextPhotoId,
-              ])
-            );
-            i += 2;
-          }
-        }
-      }
+      });
 
       recordChange(
         newSlides.length === 1 ? "Create slide" : "Create slides",
@@ -464,7 +422,7 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
 
     // Slide actions
     createSlidesFromPhotos: (photoIds: string[], layoutId?: string) => {
-      const { photos } = get();
+      const { photos, settings } = get();
       const newSlides: Slide[] = [];
 
       if (photoIds.length === 0) return;
@@ -495,7 +453,11 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
         const slotCrops = photoIdsForSlide.map((photoId, idx) => {
           const photo = photos[photoId];
           const slot = layout.slots[idx];
-          return getInitialSlotCrop(photo, slot);
+          return getInitialSlotCrop(
+            photo,
+            slot,
+            frameAspect(settings.aspectRatio)
+          );
         });
 
         const slide: Slide = {

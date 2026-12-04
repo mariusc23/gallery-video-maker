@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { ProjectStyleDialog } from "@/components/Captions/ProjectStyleDialog";
+import { AspectRatioPicker } from "@/components/Project/AspectRatioPicker";
 import { ThemePicker } from "@/components/Themes/ThemePicker";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -89,6 +90,7 @@ export function Navbar({
           <UpdateButton />
           <HistoryButtons />
           <ProjectStyleDialog />
+          <AspectRatioPicker />
           <Button
             onClick={onLoadProject}
             size="sm"

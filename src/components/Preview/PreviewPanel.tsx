@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 
+import { AspectRatioPicker } from "@/components/Project/AspectRatioPicker";
 import { TrackView } from "@/components/Timeline/Track/TrackView";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
@@ -24,10 +25,16 @@ export function PreviewPanel() {
 
       <div className="flex flex-1 items-center justify-center overflow-hidden rounded-lg bg-black">
         {slides.length === 0 ? (
-          <div className="text-muted-foreground text-center text-sm">
-            Preview will appear here
-            <br />
-            when you add slides
+          <div className="text-muted-foreground flex flex-col items-center gap-3 text-center text-sm">
+            <p>
+              Preview will appear here
+              <br />
+              when you add slides
+            </p>
+            <div className="flex items-center gap-2">
+              <span>Frame</span>
+              <AspectRatioPicker />
+            </div>
           </div>
         ) : (
           <Suspense>

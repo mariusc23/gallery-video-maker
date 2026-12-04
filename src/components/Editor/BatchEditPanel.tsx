@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { TransitionConfig, TransitionType } from "@/types";
 
 import { BatchCaptionControls } from "@/components/Captions/BatchCaptionControls";
+import { BatchMotionControls } from "@/components/Motion/BatchMotionControls";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -171,6 +172,7 @@ export function BatchEditPanel() {
       </div>
 
       <BatchCaptionControls />
+      <BatchMotionControls />
 
       {/* Action Buttons */}
       <div className="flex gap-2">

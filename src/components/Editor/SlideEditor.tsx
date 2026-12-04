@@ -41,6 +41,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import {
   COLLAGE_LAYOUTS,
+  frameAspect,
   isTitleSlide,
   layoutsForAspect,
 } from "@/data/layouts";
@@ -49,7 +50,11 @@ import { beginPointerGesture, recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { DEFAULT_SLOT_CROP } from "@/types";
 import { clipSlideDuration, isVideo } from "@/utils/clipTiming";
-import { getInitialSlotCrop, getSlotCropConfig } from "@/utils/cropUtils";
+import {
+  getInitialSlotCrop,
+  getSlotCropConfig,
+  slotAspectRatio,
+} from "@/utils/cropUtils";
 
 import { VideoBadge } from "../MediaLibrary/VideoBadge";
 import { BatchEditPanel } from "./BatchEditPanel";
@@ -181,7 +186,11 @@ export function SlideEditor() {
         updateSlide(currentSlide.id, { photoIds: newPhotoIds });
         updateSlotCrop(currentSlide.id, slotIndex, {
           ...(slot
-            ? getInitialSlotCrop(photos[photoId], slot)
+            ? getInitialSlotCrop(
+                photos[photoId],
+                slot,
+                frameAspect(aspectRatio)
+              )
             : DEFAULT_SLOT_CROP),
           muted: undefined,
           trimEnd: undefined,
@@ -287,6 +296,11 @@ export function SlideEditor() {
 
   const layout = COLLAGE_LAYOUTS.find((l) => l.id === currentSlide.layoutId);
   const isTitle = isTitleSlide(currentSlide);
+  const suitableLayouts = layoutsForAspect(aspectRatio);
+  const layoutOptions =
+    layout && !suitableLayouts.includes(layout)
+      ? [layout, ...suitableLayouts]
+      : suitableLayouts;
 
   return (
     <div className="space-y-6 p-6">
@@ -308,7 +322,7 @@ export function SlideEditor() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {layoutsForAspect(aspectRatio).map((layout) => (
+            {layoutOptions.map((layout) => (
               <SelectItem key={layout.id} value={layout.id}>
                 {layout.name} ({layout.photoCount}{" "}
                 {layout.photoCount === 1 ? "photo" : "photos"})
@@ -317,7 +331,9 @@ export function SlideEditor() {
           </SelectContent>
         </Select>
         <p className="text-muted-foreground text-xs">
-          Choose slide layout pattern
+          {layoutOptions === suitableLayouts
+            ? "Choose slide layout pattern"
+            : "This layout does not suit the current frame"}
         </p>
       </div>
 
@@ -341,7 +357,7 @@ export function SlideEditor() {
               <div className="space-y-1" key={index}>
                 <div
                   className={cn(
-                    `relative ${currentSlide.photoIds.length === 1 ? "aspect-video" : "aspect-square"} group overflow-hidden rounded-lg border-2 transition-colors`,
+                    `relative ${currentSlide.photoIds.length === 1 ? "" : "aspect-square"} group overflow-hidden rounded-lg border-2 transition-colors`,
                     isDropTarget && draggedPhotoIndex !== index
                       ? "border-primary border-dashed"
                       : "border-muted-foreground/50 border-dashed",
@@ -356,6 +372,15 @@ export function SlideEditor() {
                     canDrag ? (e) => handlePhotoDragStart(e, index) : undefined
                   }
                   onDrop={(e) => handlePhotoDrop(e, index)}
+                  style={
+                    currentSlide.photoIds.length === 1
+                      ? {
+                          aspectRatio: frameAspect(aspectRatio),
+                          marginInline: "auto",
+                          width: `min(100%, ${20 * frameAspect(aspectRatio)}rem)`,
+                        }
+                      : undefined
+                  }
                 >
                   {photo ? (
                     <>
@@ -432,17 +457,15 @@ export function SlideEditor() {
                         </>
                       )}
                     </Button>
-                    {cropConfig.objectFit === "cover" && (
-                      <Button
-                        className="h-7 px-2 text-xs"
-                        onClick={() => handleOpenCropEditor(index)}
-                        size="sm"
-                        title="Adjust crop position"
-                        variant="outline"
-                      >
-                        Adjust
-                      </Button>
-                    )}
+                    <Button
+                      className="h-7 px-2 text-xs"
+                      onClick={() => handleOpenCropEditor(index)}
+                      size="sm"
+                      title="Adjust framing and motion"
+                      variant={cropConfig.motion ? "secondary" : "outline"}
+                    >
+                      {cropConfig.motion ? "Motion" : "Adjust"}
+                    </Button>
                   </div>
                 )}
                 {isVideo(photo) && (
@@ -593,15 +616,15 @@ export function SlideEditor() {
             onUpdate={handleCropUpdate}
             open={cropEditorOpen}
             photo={photos[currentSlide.photoIds[cropEditorSlotIndex]]}
-            slotAspect={(() => {
-              const currentLayout = COLLAGE_LAYOUTS.find(
-                (l) => l.id === currentSlide.layoutId
-              );
-              if (!currentLayout) return 16 / 9;
-              const slot = currentLayout.slots[cropEditorSlotIndex];
-              if (!slot) return 16 / 9;
-              return (slot.width / slot.height) * (16 / 9);
-            })()}
+            slideDuration={currentSlide.duration}
+            slotAspect={
+              layout?.slots[cropEditorSlotIndex]
+                ? slotAspectRatio(
+                    layout.slots[cropEditorSlotIndex],
+                    frameAspect(aspectRatio)
+                  )
+                : frameAspect(aspectRatio)
+            }
           />
         )}
     </div>

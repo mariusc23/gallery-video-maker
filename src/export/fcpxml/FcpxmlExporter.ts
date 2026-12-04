@@ -5,7 +5,7 @@ import type { MeasureText } from "@/utils/captionLayout";
 
 import type { ExportOptions, ExportProgress } from "../types";
 
-import { RESOLUTION_CONFIGS } from "../types";
+import { resolutionFor } from "../types";
 import {
   buildFcpxmlProject,
   type FcpxmlMediaFile,
@@ -41,7 +41,10 @@ export class FcpxmlExporter {
   ): Promise<Blob> {
     this.abortController = new AbortController();
     const { signal } = this.abortController;
-    const { height, width } = RESOLUTION_CONFIGS[this.options.resolution];
+    const { height, width } = resolutionFor(
+      this.options.resolution,
+      this.options.aspectRatio
+    );
 
     const musicData = new Map<string, FinalCutAudio>();
     for (const track of this.options.audioTracks ?? []) {

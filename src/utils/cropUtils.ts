@@ -80,7 +80,7 @@ export function calculateCropSourceRect(
 
     // Available pan range is (imgWidth - sourceW)
     const maxOffsetX = (imgWidth - sourceW) / 2;
-    sourceX = (imgWidth - sourceW) / 2 - cropConfig.offsetX * maxOffsetX;
+    sourceX = (imgWidth - sourceW) / 2 + cropConfig.offsetX * maxOffsetX;
     sourceY = 0;
   } else {
     // Image is taller - crop top/bottom
@@ -90,7 +90,7 @@ export function calculateCropSourceRect(
     // Available pan range is (imgHeight - sourceH)
     const maxOffsetY = (imgHeight - sourceH) / 2;
     sourceX = 0;
-    sourceY = (imgHeight - sourceH) / 2 - cropConfig.offsetY * maxOffsetY;
+    sourceY = (imgHeight - sourceH) / 2 + cropConfig.offsetY * maxOffsetY;
   }
 
   return { sourceH, sourceW, sourceX, sourceY };

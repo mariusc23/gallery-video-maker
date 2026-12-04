@@ -65,6 +65,7 @@ export function useExport() {
       });
 
       const options: ExportOptions = {
+        aspectRatio: settings.aspectRatio,
         audioTracks,
         fps,
         resolution,

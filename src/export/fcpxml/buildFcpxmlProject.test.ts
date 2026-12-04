@@ -222,3 +222,82 @@ describe("music in the Final Cut project", () => {
     expect(xml).not.toContain('ref="am1"');
   });
 });
+
+describe("framing in the Final Cut project", () => {
+  const zoomIn = {
+    end: { offsetX: 1, offsetY: 0, scale: 2 },
+    start: { offsetX: 0, offsetY: 0, scale: 1 },
+  };
+  const withMotion = () => ({
+    ...makeSlide("a", ["p"]),
+    slotCrops: [
+      {
+        motion: zoomIn,
+        objectFit: "cover" as const,
+        offsetX: 0,
+        offsetY: 0,
+      },
+    ],
+  });
+  const keyframeValues = (xml: string, name: string) => {
+    const param = new RegExp(`<param name="${name}">([\\s\\S]*?)</param>`).exec(
+      xml
+    );
+    if (!param) throw new Error(`No ${name} keyframes`);
+    return [...param[1].matchAll(/time="([^"]+)" value="([^"]+)"/g)].map(
+      ([, time, value]) => ({ time, value })
+    );
+  };
+
+  it("crops a still from the side the preview shows", () => {
+    const slide = {
+      ...makeSlide("a", ["p", ""], "split-horizontal"),
+      slotCrops: [{ objectFit: "cover" as const, offsetX: 1, offsetY: 0 }],
+    };
+    const { mediaFiles } = build([slide]);
+    expect(mediaFiles[0].crop).toEqual({
+      height: 1000,
+      width: 889,
+      x: 611,
+      y: 0,
+    });
+  });
+
+  it("animates a photo with motion inside a nested clip the size of its slot", () => {
+    const { mediaFiles, xml } = build([withMotion()]);
+    expect(mediaFiles).toEqual([
+      expect.objectContaining({ crop: null, fileName: "p.jpg" }),
+    ]);
+    expect(element(xml, "ref-clip", 'ref="m1-1"')).toContain(
+      'srcEnable="video"'
+    );
+    const scales = keyframeValues(xml, "scale");
+    expect(scales[0].time).toBe("0s");
+    expect(scales.at(-1)!.time).toBe("9000/3000s");
+    expect(scales.length).toBe(16);
+  });
+
+  it("starts and ends on the start and end framing", () => {
+    const scales = keyframeValues(build([withMotion()]).xml, "scale");
+    const first = Number(scales[0].value.split(" ")[0]);
+    const last = Number(scales.at(-1)!.value.split(" ")[0]);
+    expect(last / first).toBeCloseTo(2);
+  });
+
+  it("uses a custom frame for vertical projects", () => {
+    const { xml } = buildFcpxmlProject({
+      fps: 30,
+      height: 1920,
+      layouts: COLLAGE_LAYOUTS,
+      name: "Test",
+      photos: { p: makePhoto("p") },
+      slides: [makeSlide("a", ["p"])],
+      width: 1080,
+    });
+    const format = element(xml, "format", 'id="r1"');
+    expect(format).toContain('height="1920"');
+    expect(format).toContain('width="1080"');
+    expect(format).toContain('colorSpace="1-1-1 (Rec. 709)"');
+    expect(format).not.toContain("name=");
+  });
+});
