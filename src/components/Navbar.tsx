@@ -1,5 +1,6 @@
 import { Download, FolderOpen, Images, Redo2, Save, Undo2 } from "lucide-react";
 
+import { ThemePicker } from "@/components/Themes/ThemePicker";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { UpdateButton } from "@/components/UpdateButton";
@@ -94,6 +95,7 @@ export function Navbar({
             <Save className="mr-2 h-4 w-4" />
             Save
           </Button>
+          <ThemePicker />
           <Button onClick={onOpenMediaLibrary} variant="outline">
             <Images className="mr-2 h-4 w-4" />
             Media Library

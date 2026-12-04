@@ -1,0 +1,80 @@
+import type { Theme } from "@/data/themes";
+import type {
+  AudioTrack,
+  Photo,
+  ProjectSettings,
+  Slide,
+  SlotCropConfig,
+} from "@/types";
+
+import { fitSlidesToBeats, timelineBeats } from "@/audio/beats";
+import { DEFAULT_SLOT_CROP } from "@/types";
+
+import { clipSlideDuration, isVideo } from "./clipTiming";
+import { createSlotMotion } from "./motionPresets";
+
+export interface ThemeInput {
+  audioTracks: AudioTrack[];
+  photos: Record<string, Photo>;
+  settings: ProjectSettings;
+  slides: Slide[];
+}
+
+export interface ThemeOutput {
+  settings: ProjectSettings;
+  slides: Slide[];
+}
+
+export function applyTheme(
+  input: ThemeInput,
+  theme: Theme,
+  slideIds?: Iterable<string>
+): ThemeOutput {
+  const { audioTracks, photos, settings } = input;
+  const targets = slideIds
+    ? new Set(slideIds)
+    : new Set(input.slides.map((slide) => slide.id));
+
+  let slideIndex = 0;
+  let variant = 0;
+  let slides = input.slides.map((slide) => {
+    if (!targets.has(slide.id)) return slide;
+    const type =
+      theme.transitionTypes[slideIndex++ % theme.transitionTypes.length];
+    const slotCrops = slide.photoIds.map((photoId, slot): SlotCropConfig => {
+      const crop = slide.slotCrops?.[slot] ?? { ...DEFAULT_SLOT_CROP };
+      const photo = photos[photoId];
+      if (!photo || isVideo(photo)) return crop;
+      const { motion: _previous, ...rest } = crop;
+      const motion = createSlotMotion(theme.motion, rest, photo, variant++);
+      return motion ? { ...rest, motion } : rest;
+    });
+    return {
+      ...slide,
+      duration: clipSlideDuration(slide, photos) ?? theme.slideDuration,
+      slotCrops,
+      transition: { duration: theme.transitionDuration, type },
+    };
+  });
+
+  const beats = audioTracks.flatMap(timelineBeats);
+  if (theme.beatsPerSlide && beats.length > 0) {
+    slides = fitSlidesToBeats(
+      slides,
+      photos,
+      beats,
+      theme.beatsPerSlide,
+      (slide) => !targets.has(slide.id)
+    );
+  }
+
+  return {
+    settings: {
+      ...settings,
+      backgroundColor: theme.backgroundColor,
+      captionStyle: { ...settings.captionStyle, ...theme.captionStyle },
+      themeId: theme.id,
+    },
+    slides,
+  };
+}
