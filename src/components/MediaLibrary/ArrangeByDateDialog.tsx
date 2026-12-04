@@ -1,0 +1,186 @@
+import { useMemo, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
+import { useGalleryStore } from "@/store/useGalleryStore";
+import {
+  arrangeByDate,
+  type ArrangeOptions,
+  DEFAULT_ARRANGE_OPTIONS,
+} from "@/utils/arrangeByDate";
+
+import { AnalyzePhotosNotice } from "./AnalyzePhotosNotice";
+
+interface ArrangeByDateDialogProps {
+  onArranged: () => void;
+  onOpenChange: (open: boolean) => void;
+  open: boolean;
+  photoIds: string[];
+}
+
+const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+
+export function ArrangeByDateDialog({
+  onArranged,
+  onOpenChange,
+  open,
+  photoIds,
+}: ArrangeByDateDialogProps) {
+  const photos = useGalleryStore((state) => state.photos);
+  const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
+  const hasSlides = useGalleryStore((state) => state.slides.length > 0);
+  const arrangePhotosByDate = useGalleryStore(
+    (state) => state.arrangePhotosByDate
+  );
+  const [options, setOptions] = useState<ArrangeOptions>(
+    DEFAULT_ARRANGE_OPTIONS
+  );
+
+  const summary = useMemo(() => {
+    const slides = arrangeByDate(
+      photoIds.map((id) => photos[id]).filter((photo) => photo !== undefined),
+      options,
+      { aspectRatio, createId: () => "" }
+    );
+    const titles = slides.filter((slide) => slide.photoIds.length === 0);
+    return { slides: slides.length - titles.length, titles: titles.length };
+  }, [aspectRatio, options, photoIds, photos]);
+
+  const update = (changes: Partial<ArrangeOptions>) =>
+    setOptions((current) => ({ ...current, ...changes }));
+
+  const arrange = (mode: "append" | "replace") => {
+    arrangePhotosByDate(photoIds, options, mode);
+    onOpenChange(false);
+    onArranged();
+  };
+
+  const eventHours = options.eventGapMs / HOUR;
+  const momentMinutes = options.momentGapMs / MINUTE;
+
+  return (
+    <Dialog onOpenChange={onOpenChange} open={open}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Arrange by date</DialogTitle>
+          <DialogDescription>
+            Puts {photoIds.length === 1 ? "1 item" : `${photoIds.length} items`}{" "}
+            in the order they were taken and combines photos of the same moment
+            into collages.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-5">
+          <AnalyzePhotosNotice />
+
+          <div className="space-y-2">
+            <Label>
+              New event after a gap of {eventHours}{" "}
+              {eventHours === 1 ? "hour" : "hours"}
+            </Label>
+            <Slider
+              max={12}
+              min={1}
+              onValueChange={([value]) => update({ eventGapMs: value * HOUR })}
+              step={1}
+              value={[eventHours]}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label>
+              Combine photos taken within {momentMinutes}{" "}
+              {momentMinutes === 1 ? "minute" : "minutes"}
+            </Label>
+            <Slider
+              max={15}
+              min={1}
+              onValueChange={([value]) =>
+                update({ momentGapMs: value * MINUTE })
+              }
+              step={1}
+              value={[momentMinutes]}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label>Photos per collage</Label>
+              <Select
+                onValueChange={(value) =>
+                  update({ maxPerCollage: Number(value) })
+                }
+                value={String(options.maxPerCollage)}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {[2, 3, 4, 6].map((count) => (
+                    <SelectItem key={count} value={String(count)}>
+                      Up to {count}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Title slides</Label>
+              <Select
+                onValueChange={(value) =>
+                  update({ titlePerDay: value === "day" })
+                }
+                value={options.titlePerDay ? "day" : "none"}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="day">One per day</SelectItem>
+                  <SelectItem value="none">None</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <p className="text-muted-foreground text-sm">
+            {summary.slides} {summary.slides === 1 ? "slide" : "slides"}
+            {summary.titles > 0 &&
+              ` and ${summary.titles} ${summary.titles === 1 ? "title" : "titles"}`}
+          </p>
+        </div>
+
+        <DialogFooter>
+          {hasSlides && (
+            <Button onClick={() => arrange("append")} variant="outline">
+              Add to end
+            </Button>
+          )}
+          <Button
+            disabled={summary.slides === 0}
+            onClick={() => arrange("replace")}
+          >
+            {hasSlides ? "Replace timeline" : "Create slides"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

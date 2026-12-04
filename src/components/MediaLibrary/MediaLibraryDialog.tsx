@@ -19,6 +19,7 @@ import { COLLAGE_LAYOUTS } from "@/data/layouts";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 import { MediaGrid } from "./MediaGrid";
+import { MediaLibraryTools } from "./MediaLibraryTools";
 import { MediaUploadZone } from "./MediaUploadZone";
 
 interface MediaLibraryDialogProps {
@@ -153,6 +154,19 @@ export function MediaLibraryDialog({
     onOpenChange(false);
   };
 
+  const handleArranged = () => {
+    handleClearSelection();
+    onOpenChange(false);
+  };
+
+  const handlePhotosRemoved = (photoIds: string[]) => {
+    setSelectedPhotoIds((prev) => {
+      const next = new Set(prev);
+      photoIds.forEach((id) => next.delete(id));
+      return next;
+    });
+  };
+
   const handlePhotosUploaded = (photoIds: string[]) => {
     // Add newly uploaded photos to selection
     setSelectedPhotoIds((prev) => {
@@ -174,6 +188,13 @@ export function MediaLibraryDialog({
 
         <div className="space-y-6">
           <MediaUploadZone onPhotosUploaded={handlePhotosUploaded} />
+
+          <MediaLibraryTools
+            onArranged={handleArranged}
+            onPhotosRemoved={handlePhotosRemoved}
+            photoIds={photoList.map((photo) => photo.id)}
+            selectedPhotoIds={selectedPhotoIds}
+          />
 
           <MediaGrid
             onTogglePhoto={handleTogglePhoto}
