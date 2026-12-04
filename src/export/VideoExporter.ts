@@ -1,4 +1,6 @@
-import type { CollageLayout, Photo, Slide } from "@/types";
+import type { AudioTrack, CollageLayout, Photo, Slide } from "@/types";
+
+import { musicGainCurve, musicSpan } from "@/audio/musicEnvelope";
 
 import type { ExportOptions, ExportProgress, ResolutionConfig } from "./types";
 
@@ -9,12 +11,79 @@ import { workerSleep } from "./workerSleep";
 
 const BASE_FPS = 30; // Slide durations are stored at 30fps
 
+// MediaRecorder records in real time, so the music plays live into the
+// recording. Clip sound is not part of this export, so the music does not duck.
+class MusicPlayback {
+  readonly audioTrack: MediaStreamTrack;
+  private buffers: { buffer: AudioBuffer; track: AudioTrack }[];
+  private context: AudioContext;
+  private destination: MediaStreamAudioDestinationNode;
+  private videoDuration: number;
+
+  private constructor(
+    context: AudioContext,
+    buffers: { buffer: AudioBuffer; track: AudioTrack }[],
+    videoDuration: number
+  ) {
+    this.context = context;
+    this.buffers = buffers;
+    this.videoDuration = videoDuration;
+    this.destination = context.createMediaStreamDestination();
+    this.audioTrack = this.destination.stream.getAudioTracks()[0];
+  }
+
+  static async prepare(
+    tracks: AudioTrack[],
+    videoDuration: number
+  ): Promise<MusicPlayback | null> {
+    const playing = tracks.filter(
+      (track) => musicSpan(track, videoDuration) !== null
+    );
+    if (playing.length === 0) return null;
+    const context = new AudioContext();
+    const buffers = await Promise.all(
+      playing.map(async (track) => ({
+        buffer: await context.decodeAudioData(await track.file.arrayBuffer()),
+        track,
+      }))
+    );
+    await context.resume();
+    return new MusicPlayback(context, buffers, videoDuration);
+  }
+
+  close(): void {
+    if (this.context.state !== "closed") void this.context.close();
+  }
+
+  start(): void {
+    const origin = this.context.currentTime;
+    const envelope = { duckRanges: [], videoDuration: this.videoDuration };
+    for (const { buffer, track } of this.buffers) {
+      const span = musicSpan(track, this.videoDuration);
+      if (!span) continue;
+      const duration = span.end - span.start;
+      const gain = this.context.createGain();
+      gain.gain.setValueCurveAtTime(
+        musicGainCurve(track, span.start, span.end, envelope),
+        origin + span.start,
+        duration
+      );
+      gain.connect(this.destination);
+      const source = this.context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(gain);
+      source.start(origin + span.start, span.sourceStart, duration);
+    }
+  }
+}
+
 export class VideoExporter {
   private abortController: AbortController | null = null;
   private canvas: HTMLCanvasElement;
   private chunks: Blob[] = [];
   private config: ResolutionConfig;
   private mediaRecorder: MediaRecorder | null = null;
+  private music: MusicPlayback | null = null;
   private options: ExportOptions;
   private renderer: CanvasRenderer;
 
@@ -29,6 +98,7 @@ export class VideoExporter {
 
   cancel(): void {
     this.abortController?.abort();
+    this.music?.close();
   }
 
   async export(
@@ -63,7 +133,13 @@ export class VideoExporter {
 
     // Setup MediaRecorder with canvas stream
     // Pass fps to capture at the target frame rate
+    const music = await MusicPlayback.prepare(
+      this.options.audioTracks ?? [],
+      totalFrames / fps
+    );
+    this.music = music;
     const stream = this.canvas.captureStream(fps);
+    if (music) stream.addTrack(music.audioTrack);
     const mimeType = this.getSupportedMimeType();
 
     this.mediaRecorder = new MediaRecorder(stream, {
@@ -80,6 +156,7 @@ export class VideoExporter {
 
     // Start recording
     this.mediaRecorder.start(100); // Collect data every 100ms
+    music?.start();
 
     // Render frame by frame
     onProgress({
@@ -172,6 +249,7 @@ export class VideoExporter {
 
     return new Promise((resolve, reject) => {
       this.mediaRecorder!.onstop = () => {
+        this.music?.close();
         const blob = new Blob(this.chunks, { type: mimeType });
         onProgress({
           currentFrame: totalFrames,

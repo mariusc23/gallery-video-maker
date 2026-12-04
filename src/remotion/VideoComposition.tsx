@@ -2,6 +2,7 @@ import { Series } from "remotion";
 
 import { useGalleryStore } from "@/store/useGalleryStore";
 
+import { MusicTracks } from "./MusicTracks";
 import { SlideRenderer } from "./SlideRenderer";
 
 export const VideoComposition: React.FC = () => {
@@ -28,12 +29,15 @@ export const VideoComposition: React.FC = () => {
   }
 
   return (
-    <Series>
-      {slides.map((slide) => (
-        <Series.Sequence durationInFrames={slide.duration} key={slide.id}>
-          <SlideRenderer slide={slide} />
-        </Series.Sequence>
-      ))}
-    </Series>
+    <>
+      <Series>
+        {slides.map((slide) => (
+          <Series.Sequence durationInFrames={slide.duration} key={slide.id}>
+            <SlideRenderer slide={slide} />
+          </Series.Sequence>
+        ))}
+      </Series>
+      <MusicTracks />
+    </>
   );
 };

@@ -1,3 +1,5 @@
+import type { AudioTrack } from "@/types";
+
 export type ExportFormat = "fcpxml" | "video";
 export type ExportFps = 24 | 30 | 60;
 export type ExportResolution = "4k" | "720p" | "1080p";
@@ -37,6 +39,7 @@ export const FORMAT_OPTIONS: { label: string; value: ExportFormat }[] = [
 ];
 
 export interface ExportOptions {
+  audioTracks?: AudioTrack[];
   fps: ExportFps;
   resolution: ExportResolution;
 }

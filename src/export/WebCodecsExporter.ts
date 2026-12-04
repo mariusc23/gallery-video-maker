@@ -18,7 +18,12 @@ import { clipRange, clipSecondsAt, isVideo } from "@/utils/clipTiming";
 
 import type { ExportOptions, ExportProgress } from "./types";
 
-import { AudioMixer, MIX_CHANNELS, MIX_SAMPLE_RATE } from "./audioMix";
+import {
+  AudioMixer,
+  MIX_CHANNELS,
+  MIX_SAMPLE_RATE,
+  musicForExport,
+} from "./audioMix";
 import { CanvasRenderer } from "./CanvasRenderer";
 import { ClipReader } from "./clipReader";
 import { collectAudioSegments, slideFrameLayout } from "./exportTimeline";
@@ -117,13 +122,20 @@ export class WebCodecsExporter {
     output.addVideoTrack(videoSource, { frameRate: fps });
 
     const audioSegments = collectAudioSegments(slides, photos, fps);
+    const music = musicForExport(
+      this.options.audioTracks ?? [],
+      audioSegments,
+      totalFrames / fps
+    );
     const audioCodec =
-      audioSegments.length > 0 ? await this.findAudioCodec() : null;
+      audioSegments.length > 0 || music.tracks.length > 0
+        ? await this.findAudioCodec()
+        : null;
     const audioSource = audioCodec
       ? new AudioBufferSource({ bitrate: AUDIO_BITRATE, codec: audioCodec })
       : null;
     if (audioSource) output.addAudioTrack(audioSource);
-    const mixer = audioSource ? new AudioMixer(audioSegments) : null;
+    const mixer = audioSource ? new AudioMixer(audioSegments, music) : null;
     const totalSamples = Math.round((totalFrames / fps) * MIX_SAMPLE_RATE);
     let mixedSamples = 0;
     const addAudioUntil = async (sample: number) => {
