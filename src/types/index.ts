@@ -61,6 +61,7 @@ export interface Photo {
   id: string;
   kind: MediaKind;
   location?: GeoLocation;
+  sharpness?: number; // variance of the Laplacian on a small grayscale copy
   takenAt?: number; // ms since epoch, from EXIF or file metadata
   thumbnail: string; // base64 data URL for thumbnails
   url: string; // Object URL for display

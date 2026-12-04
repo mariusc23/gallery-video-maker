@@ -37,6 +37,7 @@ export interface SerializedPhoto {
   kind?: MediaKind;
   location?: GeoLocation;
   mimeType: string;
+  sharpness?: number;
   takenAt?: number;
   video?: VideoInfo;
   width: number;

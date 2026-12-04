@@ -30,6 +30,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "exifr": "^7.1.3",
     "fflate": "^0.8.3",
     "lucide-react": "^1.87.0",
     "mediabunny": "^1.66.5",

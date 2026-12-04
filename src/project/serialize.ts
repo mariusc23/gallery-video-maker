@@ -47,6 +47,7 @@ export function serializePhoto(photo: Photo): SerializedPhoto {
     kind: photo.kind,
     location: photo.location,
     mimeType: photo.file?.type || "image/jpeg",
+    sharpness: photo.sharpness,
     takenAt: photo.takenAt,
     video: photo.video,
     width: photo.width,
