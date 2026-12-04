@@ -1,6 +1,17 @@
-import type { LayoutSlot, Photo, SlotCropConfig } from "@/types";
+import type { FaceBox, LayoutSlot, Photo, SlotCropConfig } from "@/types";
 
 import { DEFAULT_SLOT_CROP } from "@/types";
+
+export interface FaceSpan {
+  end: number;
+  start: number;
+  weight: number;
+}
+
+// Detectors box the face without hair and chin, so a crop at the box edge
+// still looks cut.
+const FACE_MARGIN = 0.15;
+const EPSILON = 1e-6;
 
 /**
  * Calculate destination rectangle for 'contain' mode (letterboxing)
@@ -122,6 +133,33 @@ export function clampOffset(offset: number): number {
   return Math.max(-1, Math.min(1, offset));
 }
 
+export function faceAwareCropOffset(
+  faces: FaceBox[],
+  photoAspect: number,
+  slotAspect: number
+): { offsetX: number; offsetY: number } {
+  if (faces.length === 0 || photoAspect === slotAspect) {
+    return { offsetX: 0, offsetY: 0 };
+  }
+  const weights = faces.map((face) => face.width * face.height);
+  if (photoAspect > slotAspect) {
+    const spans = faces.map((face, i) =>
+      padSpan(face.x, face.width, weights[i])
+    );
+    return {
+      offsetX: windowOffset(spans, slotAspect / photoAspect),
+      offsetY: 0,
+    };
+  }
+  const spans = faces.map((face, i) =>
+    padSpan(face.y, face.height, weights[i])
+  );
+  return {
+    offsetX: 0,
+    offsetY: windowOffset(spans, photoAspect / slotAspect),
+  };
+}
+
 /**
  * Calculate CSS styles for rendering a photo with crop config (for preview)
  */
@@ -155,15 +193,15 @@ export function getInitialSlotCrop(
   slot: LayoutSlot,
   frameAspect = 16 / 9
 ): SlotCropConfig {
-  if (!photo?.faceCenter) {
+  const faces = photoFaces(photo);
+  if (!photo || faces.length === 0) {
     return { ...DEFAULT_SLOT_CROP };
   }
 
-  const slotAspect = slotAspectRatio(slot, frameAspect);
-  const { offsetX, offsetY } = calculateFaceCropOffset(
-    photo.faceCenter,
+  const { offsetX, offsetY } = faceAwareCropOffset(
+    faces,
     photo.aspectRatio,
-    slotAspect
+    slotAspectRatio(slot, frameAspect)
   );
 
   return {
@@ -183,6 +221,96 @@ export function getSlotCropConfig(
   return slotCrops?.[slotIndex] ?? DEFAULT_SLOT_CROP;
 }
 
+// Picks where a window of the given size (0-1) starts along one axis. In
+// order of priority: keep the largest face whole (or its center, when it is
+// larger than the window), cut through no other face, show as many faces as
+// possible, stay near the faces' center (or the largest face's center when
+// the whole group cannot fit).
+export function placeWindow(spans: FaceSpan[], size: number): number {
+  const maxStart = Math.max(0, 1 - size);
+  if (spans.length === 0 || maxStart === 0) return 0;
+
+  const largest = spans.reduce((a, b) => (b.weight > a.weight ? b : a));
+  const groupStart = Math.min(...spans.map((span) => span.start));
+  const groupEnd = Math.max(...spans.map((span) => span.end));
+  const target =
+    groupEnd - groupStart <= size
+      ? (groupStart + groupEnd) / 2
+      : (largest.start + largest.end) / 2;
+
+  const candidates = [target - size / 2, 0, maxStart];
+  for (const span of spans) {
+    candidates.push(span.start, span.end - size, span.end, span.start - size);
+  }
+
+  let best: undefined | { score: number[]; start: number };
+  for (const candidate of candidates) {
+    const start = Math.min(maxStart, Math.max(0, candidate));
+    const score = scoreWindow(spans, largest, start, size, target);
+    if (!best || compareScores(score, best.score) < 0) {
+      best = { score, start };
+    }
+  }
+  return best?.start ?? 0;
+}
+
 export function slotAspectRatio(slot: LayoutSlot, frameAspect: number): number {
   return (slot.width / slot.height) * frameAspect;
+}
+
+function compareScores(a: number[], b: number[]): number {
+  for (let i = 0; i < a.length; i++) {
+    if (Math.abs(a[i] - b[i]) > EPSILON) return a[i] - b[i];
+  }
+  return 0;
+}
+
+function padSpan(start: number, length: number, weight: number): FaceSpan {
+  const margin = length * FACE_MARGIN;
+  return {
+    end: Math.min(1, start + length + margin),
+    start: Math.max(0, start - margin),
+    weight,
+  };
+}
+
+function photoFaces(photo: Photo | undefined): FaceBox[] {
+  if (photo?.faces && photo.faces.length > 0) return photo.faces;
+  if (photo?.faceCenter) {
+    return [{ ...photo.faceCenter, height: 0, width: 0 }];
+  }
+  return [];
+}
+
+function scoreWindow(
+  spans: FaceSpan[],
+  largest: FaceSpan,
+  start: number,
+  size: number,
+  target: number
+): number[] {
+  const end = start + size;
+  const inside = (span: FaceSpan) =>
+    span.start >= start - EPSILON && span.end <= end + EPSILON;
+  const cut = (span: FaceSpan) =>
+    !inside(span) && span.end > start + EPSILON && span.start < end - EPSILON;
+  const largestFits = largest.end - largest.start <= size + EPSILON;
+  const center = (largest.start + largest.end) / 2;
+  const losesLargest = largestFits
+    ? !inside(largest)
+    : center < start || center > end;
+  return [
+    losesLargest ? 1 : 0,
+    spans
+      .filter((span) => cut(span) && (largestFits || span !== largest))
+      .reduce((sum, span) => sum + span.weight, 0),
+    -spans.filter(inside).reduce((sum, span) => sum + span.weight, 0),
+    Math.abs(start + size / 2 - target),
+  ];
+}
+
+function windowOffset(spans: FaceSpan[], size: number): number {
+  if (size >= 1) return 0;
+  const start = placeWindow(spans, size);
+  return clampOffset((start / (1 - size)) * 2 - 1);
 }
