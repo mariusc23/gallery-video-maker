@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { finalCutExtension, planFinalCutClip } from "./finalCutMedia";
+import {
+  finalCutExtension,
+  planFinalCutAudio,
+  planFinalCutClip,
+} from "./finalCutMedia";
 
 describe("Final Cut clip compatibility", () => {
   it("keeps containers Final Cut reads and renames the rest to MP4", () => {
@@ -24,5 +28,27 @@ describe("Final Cut clip compatibility", () => {
     expect(planFinalCutClip(true, "avc", "opus").convert).toBe(true);
     expect(planFinalCutClip(true, "avc", null).convert).toBe(true);
     expect(planFinalCutClip(true, null, "aac").convert).toBe(true);
+  });
+});
+
+describe("Final Cut music compatibility", () => {
+  it("copies MP3, AAC, WAV and AIFF music", () => {
+    expect(planFinalCutAudio(".mp3", "mp3")).toEqual({
+      convert: false,
+      extension: ".mp3",
+    });
+    expect(planFinalCutAudio(".m4a", "aac").convert).toBe(false);
+    expect(planFinalCutAudio(".wav", "pcm-s16").convert).toBe(false);
+    expect(planFinalCutAudio(".aiff", "pcm-s16be").convert).toBe(false);
+  });
+
+  it("converts other music to AAC in an M4A file", () => {
+    expect(planFinalCutAudio(".flac", "flac")).toEqual({
+      convert: true,
+      extension: ".m4a",
+    });
+    expect(planFinalCutAudio(".ogg", "vorbis").convert).toBe(true);
+    expect(planFinalCutAudio(".m4a", "opus").convert).toBe(true);
+    expect(planFinalCutAudio(".aac", "aac").convert).toBe(true);
   });
 });

@@ -8,9 +8,14 @@ import { RESOLUTION_CONFIGS } from "../types";
 import {
   buildFcpxmlProject,
   type FcpxmlMediaFile,
+  type FcpxmlMusic,
   type PixelRect,
 } from "./buildFcpxmlProject";
-import { readFinalCutClip } from "./finalCutMedia";
+import {
+  type FinalCutAudio,
+  readFinalCutAudio,
+  readFinalCutClip,
+} from "./finalCutMedia";
 
 const BUNDLE_NAME = "Gallery Video";
 const CROP_JPEG_QUALITY = 0.95;
@@ -37,10 +42,21 @@ export class FcpxmlExporter {
     const { signal } = this.abortController;
     const { height, width } = RESOLUTION_CONFIGS[this.options.resolution];
 
+    const musicData = new Map<string, FinalCutAudio>();
+    for (const track of this.options.audioTracks ?? []) {
+      if (signal.aborted) throw new Error("Export cancelled");
+      musicData.set(track.id, await readFinalCutAudio(track.file));
+    }
+    const music = (this.options.audioTracks ?? []).map((track): FcpxmlMusic => {
+      const { audioChannels, audioRate, extension } = musicData.get(track.id)!;
+      return { audioChannels, audioRate, extension, track };
+    });
+
     const project = buildFcpxmlProject({
       fps: this.options.fps,
       height,
       layouts,
+      music,
       name: BUNDLE_NAME,
       photos,
       slides,
@@ -68,6 +84,12 @@ export class FcpxmlExporter {
         path: `${root}/Media/${media.fileName}`,
       });
       report(index + 1, "rendering");
+    }
+    for (const { fileName, trackId } of project.musicFiles) {
+      entries.push({
+        data: musicData.get(trackId)!.data,
+        path: `${root}/Media/${fileName}`,
+      });
     }
 
     report(total, "encoding");
