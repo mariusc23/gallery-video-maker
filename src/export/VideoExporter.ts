@@ -106,8 +106,11 @@ export class VideoExporter {
       const nextSlide = slides[slideIndex + 1];
       const transitionDurationBase = nextSlide ? slide.transition.duration : 0;
       const transitionDuration = Math.ceil(transitionDurationBase * fpsRatio);
-      const slideContentDuration =
-        Math.ceil(slide.duration * fpsRatio) - transitionDuration;
+      const slideFrames = Math.ceil(slide.duration * fpsRatio);
+      const slideContentDuration = slideFrames - transitionDuration;
+      const nextSlideFrames = nextSlide
+        ? Math.ceil(nextSlide.duration * fpsRatio)
+        : 0;
 
       // Render slide content frames
       for (let frame = 0; frame < slideContentDuration; frame++) {
@@ -116,7 +119,10 @@ export class VideoExporter {
           throw new Error("Export cancelled");
         }
 
-        this.renderer.renderSlide(slide, photos, layouts);
+        this.renderer.renderSlide(slide, photos, layouts, {
+          frame,
+          frames: slideFrames,
+        });
         ctx.drawImage(this.renderer.getCanvas(), 0, 0);
         await this.waitForNextFrame(currentFrame, startTime);
         currentFrame++;
@@ -136,8 +142,13 @@ export class VideoExporter {
             ctx: this.renderer.getContext(),
             height: this.config.height,
             incomingSlide: nextSlide,
+            incomingTime: { frame: 0, frames: nextSlideFrames },
             layouts,
             outgoingSlide: slide,
+            outgoingTime: {
+              frame: slideContentDuration + frame,
+              frames: slideFrames,
+            },
             progress,
             renderer: this.renderer,
             width: this.config.width,

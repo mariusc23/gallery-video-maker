@@ -1,13 +1,15 @@
 import type { CollageLayout, Slide, TransitionType } from "@/types";
 
-import type { CanvasRenderer } from "./CanvasRenderer";
+import type { CanvasRenderer, SlideTime } from "./CanvasRenderer";
 
 export interface TransitionContext {
   ctx: CanvasRenderingContext2D;
   height: number;
   incomingSlide: Slide;
+  incomingTime: SlideTime;
   layouts: CollageLayout[];
   outgoingSlide: Slide;
+  outgoingTime: SlideTime;
   progress: number; // 0 to 1
   renderer: CanvasRenderer;
   width: number;
@@ -20,8 +22,10 @@ const transitions: Record<TransitionType, TransitionFunction> = {
     ctx,
     height,
     incomingSlide,
+    incomingTime,
     layouts,
     outgoingSlide,
+    outgoingTime,
     progress,
     renderer,
     width,
@@ -29,8 +33,16 @@ const transitions: Record<TransitionType, TransitionFunction> = {
     // Note: Canvas blur filter has limited browser support
     const supportsFilter = typeof ctx.filter !== "undefined";
 
-    const outgoingCanvas = renderer.renderSlideToCanvas(outgoingSlide, layouts);
-    const incomingCanvas = renderer.renderSlideToCanvas(incomingSlide, layouts);
+    const outgoingCanvas = renderer.renderSlideToCanvas(
+      outgoingSlide,
+      layouts,
+      outgoingTime
+    );
+    const incomingCanvas = renderer.renderSlideToCanvas(
+      incomingSlide,
+      layouts,
+      incomingTime
+    );
 
     // Clear
     ctx.fillStyle = "#000000";
@@ -65,13 +77,23 @@ const transitions: Record<TransitionType, TransitionFunction> = {
   fade: ({
     ctx,
     incomingSlide,
+    incomingTime,
     layouts,
     outgoingSlide,
+    outgoingTime,
     progress,
     renderer,
   }) => {
-    const outgoingCanvas = renderer.renderSlideToCanvas(outgoingSlide, layouts);
-    const incomingCanvas = renderer.renderSlideToCanvas(incomingSlide, layouts);
+    const outgoingCanvas = renderer.renderSlideToCanvas(
+      outgoingSlide,
+      layouts,
+      outgoingTime
+    );
+    const incomingCanvas = renderer.renderSlideToCanvas(
+      incomingSlide,
+      layouts,
+      incomingTime
+    );
 
     // Draw outgoing slide
     ctx.drawImage(outgoingCanvas, 0, 0);
@@ -86,15 +108,25 @@ const transitions: Record<TransitionType, TransitionFunction> = {
     ctx,
     height,
     incomingSlide,
+    incomingTime,
     layouts,
     outgoingSlide,
+    outgoingTime,
     progress,
     renderer,
     width,
   }) => {
     // Ken Burns: slow zoom crossfade
-    const outgoingCanvas = renderer.renderSlideToCanvas(outgoingSlide, layouts);
-    const incomingCanvas = renderer.renderSlideToCanvas(incomingSlide, layouts);
+    const outgoingCanvas = renderer.renderSlideToCanvas(
+      outgoingSlide,
+      layouts,
+      outgoingTime
+    );
+    const incomingCanvas = renderer.renderSlideToCanvas(
+      incomingSlide,
+      layouts,
+      incomingTime
+    );
 
     // Clear
     ctx.fillStyle = "#000000";
@@ -122,8 +154,12 @@ const transitions: Record<TransitionType, TransitionFunction> = {
     ctx.globalAlpha = 1;
   },
 
-  none: ({ incomingSlide, layouts, renderer }) => {
-    const canvas = renderer.renderSlideToCanvas(incomingSlide, layouts);
+  none: ({ incomingSlide, incomingTime, layouts, renderer }) => {
+    const canvas = renderer.renderSlideToCanvas(
+      incomingSlide,
+      layouts,
+      incomingTime
+    );
     renderer.getContext().drawImage(canvas, 0, 0);
   },
 
@@ -131,14 +167,24 @@ const transitions: Record<TransitionType, TransitionFunction> = {
     ctx,
     height,
     incomingSlide,
+    incomingTime,
     layouts,
     outgoingSlide,
+    outgoingTime,
     progress,
     renderer,
     width,
   }) => {
-    const outgoingCanvas = renderer.renderSlideToCanvas(outgoingSlide, layouts);
-    const incomingCanvas = renderer.renderSlideToCanvas(incomingSlide, layouts);
+    const outgoingCanvas = renderer.renderSlideToCanvas(
+      outgoingSlide,
+      layouts,
+      outgoingTime
+    );
+    const incomingCanvas = renderer.renderSlideToCanvas(
+      incomingSlide,
+      layouts,
+      incomingTime
+    );
 
     // Clear
     ctx.fillStyle = "#000000";
@@ -168,14 +214,24 @@ const transitions: Record<TransitionType, TransitionFunction> = {
     ctx,
     height,
     incomingSlide,
+    incomingTime,
     layouts,
     outgoingSlide,
+    outgoingTime,
     progress,
     renderer,
     width,
   }) => {
-    const outgoingCanvas = renderer.renderSlideToCanvas(outgoingSlide, layouts);
-    const incomingCanvas = renderer.renderSlideToCanvas(incomingSlide, layouts);
+    const outgoingCanvas = renderer.renderSlideToCanvas(
+      outgoingSlide,
+      layouts,
+      outgoingTime
+    );
+    const incomingCanvas = renderer.renderSlideToCanvas(
+      incomingSlide,
+      layouts,
+      incomingTime
+    );
 
     // Clear
     ctx.fillStyle = "#000000";
@@ -192,14 +248,24 @@ const transitions: Record<TransitionType, TransitionFunction> = {
     ctx,
     height,
     incomingSlide,
+    incomingTime,
     layouts,
     outgoingSlide,
+    outgoingTime,
     progress,
     renderer,
     width,
   }) => {
-    const outgoingCanvas = renderer.renderSlideToCanvas(outgoingSlide, layouts);
-    const incomingCanvas = renderer.renderSlideToCanvas(incomingSlide, layouts);
+    const outgoingCanvas = renderer.renderSlideToCanvas(
+      outgoingSlide,
+      layouts,
+      outgoingTime
+    );
+    const incomingCanvas = renderer.renderSlideToCanvas(
+      incomingSlide,
+      layouts,
+      incomingTime
+    );
 
     // Clear
     ctx.fillStyle = "#000000";

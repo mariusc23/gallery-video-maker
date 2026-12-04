@@ -152,13 +152,14 @@ export function getCropStyles(cropConfig: SlotCropConfig): React.CSSProperties {
 
 export function getInitialSlotCrop(
   photo: Photo | undefined,
-  slot: LayoutSlot
+  slot: LayoutSlot,
+  frameAspect = 16 / 9
 ): SlotCropConfig {
   if (!photo?.faceCenter) {
     return { ...DEFAULT_SLOT_CROP };
   }
 
-  const slotAspect = (slot.width / slot.height) * (16 / 9);
+  const slotAspect = slotAspectRatio(slot, frameAspect);
   const { offsetX, offsetY } = calculateFaceCropOffset(
     photo.faceCenter,
     photo.aspectRatio,
@@ -180,4 +181,8 @@ export function getSlotCropConfig(
   slotIndex: number
 ): SlotCropConfig {
   return slotCrops?.[slotIndex] ?? DEFAULT_SLOT_CROP;
+}
+
+export function slotAspectRatio(slot: LayoutSlot, frameAspect: number): number {
+  return (slot.width / slot.height) * frameAspect;
 }

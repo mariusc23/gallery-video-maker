@@ -144,6 +144,7 @@ export interface AppState {
 
 export interface CollageLayout {
   aspectRatio: number; // 16/9 for video
+  frameAspects?: AspectRatioId[]; // frames this layout suits; all when unset
   id: string;
   name: string;
   photoCount: number; // 1-12 (includes single photo)

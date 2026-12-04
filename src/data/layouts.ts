@@ -1,4 +1,4 @@
-import type { CollageLayout } from "@/types";
+import type { AspectRatioId, CollageLayout } from "@/types";
 
 export const COLLAGE_LAYOUTS: CollageLayout[] = [
   // 1 photo (single)
@@ -204,3 +204,22 @@ export const COLLAGE_LAYOUTS: CollageLayout[] = [
     ],
   },
 ];
+
+const FRAME_ASPECTS: Record<AspectRatioId, number> = {
+  "1:1": 1,
+  "9:16": 9 / 16,
+  "16:9": 16 / 9,
+};
+
+export function frameAspect(aspectRatio: AspectRatioId): number {
+  return FRAME_ASPECTS[aspectRatio];
+}
+
+// Layouts that take photos and suit the frame. Title layouts have no photos.
+export function layoutsForAspect(aspectRatio: AspectRatioId): CollageLayout[] {
+  return COLLAGE_LAYOUTS.filter(
+    (layout) =>
+      layout.photoCount > 0 &&
+      (layout.frameAspects?.includes(aspectRatio) ?? true)
+  );
+}

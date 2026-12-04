@@ -205,13 +205,14 @@ export class WebCodecsExporter {
       for (let slideIndex = 0; slideIndex < slides.length; slideIndex++) {
         const slide = slides[slideIndex];
         const nextSlide = slides[slideIndex + 1];
-        const { contentFrames, transitionFrames } = frameLayout[slideIndex];
+        const { contentFrames, frames, transitionFrames } =
+          frameLayout[slideIndex];
         const currentReaders = readers ?? new Map();
 
         for (let frame = 0; frame < contentFrames; frame++) {
           if (frame === 0 || currentReaders.size > 0) {
             await showFrames(slide, currentReaders, frame);
-            renderer.renderSlide(slide, photos, layouts);
+            renderer.renderSlide(slide, photos, layouts, { frame, frames });
           }
           await addFrame();
         }
@@ -225,8 +226,13 @@ export class WebCodecsExporter {
             ctx: renderer.getContext(),
             height,
             incomingSlide: nextSlide,
+            incomingTime: {
+              frame: 0,
+              frames: frameLayout[slideIndex + 1].frames,
+            },
             layouts,
             outgoingSlide: slide,
+            outgoingTime: { frame: contentFrames + frame, frames },
             progress: frame / transitionFrames,
             renderer,
             width,

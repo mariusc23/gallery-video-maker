@@ -9,6 +9,12 @@ import {
 export type FrameSource =
   HTMLCanvasElement | HTMLImageElement | OffscreenCanvas;
 
+// Position inside a slide, in output frames.
+export interface SlideTime {
+  frame: number;
+  frames: number;
+}
+
 export class CanvasRenderer {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -71,19 +77,21 @@ export class CanvasRenderer {
   renderSlide(
     slide: Slide,
     _photos: Record<string, Photo>,
-    layouts: CollageLayout[]
+    layouts: CollageLayout[],
+    time: SlideTime
   ): void {
-    this.drawSlide(this.ctx, slide, layouts);
+    this.drawSlide(this.ctx, slide, layouts, time);
   }
 
   renderSlideToCanvas(
     slide: Slide,
-    layouts: CollageLayout[]
+    layouts: CollageLayout[],
+    time: SlideTime
   ): HTMLCanvasElement {
     const tempCanvas = document.createElement("canvas");
     tempCanvas.width = this.width;
     tempCanvas.height = this.height;
-    this.drawSlide(tempCanvas.getContext("2d")!, slide, layouts);
+    this.drawSlide(tempCanvas.getContext("2d")!, slide, layouts, time);
     return tempCanvas;
   }
 
@@ -94,7 +102,8 @@ export class CanvasRenderer {
   private drawSlide(
     ctx: CanvasRenderingContext2D,
     slide: Slide,
-    layouts: CollageLayout[]
+    layouts: CollageLayout[],
+    _time: SlideTime
   ): void {
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, this.width, this.height);
