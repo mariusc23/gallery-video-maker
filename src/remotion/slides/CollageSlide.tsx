@@ -12,6 +12,9 @@ import { COLLAGE_LAYOUTS } from "@/data/layouts";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { clipRange, isVideo } from "@/utils/clipTiming";
 import { getCropStyles, getSlotCropConfig } from "@/utils/cropUtils";
+import { slideBackground } from "@/utils/drawCaption";
+
+import { CaptionOverlay } from "./CaptionOverlay";
 
 interface CollageSlideProps {
   slide: Slide;
@@ -19,6 +22,8 @@ interface CollageSlideProps {
 
 export const CollageSlide: React.FC<CollageSlideProps> = ({ slide }) => {
   const photos = useGalleryStore((state) => state.photos);
+  const settings = useGalleryStore((state) => state.settings);
+  const background = slideBackground(slide, settings);
   const layout = COLLAGE_LAYOUTS.find((l) => l.id === slide.layoutId);
 
   if (!layout) {
@@ -38,7 +43,7 @@ export const CollageSlide: React.FC<CollageSlideProps> = ({ slide }) => {
   }
 
   return (
-    <AbsoluteFill style={{ backgroundColor: "#000" }}>
+    <AbsoluteFill style={{ backgroundColor: background }}>
       {layout.slots.map((slot, idx) => {
         const photoId = slide.photoIds[idx];
         const photo = photoId ? photos[photoId] : null;
@@ -73,7 +78,7 @@ export const CollageSlide: React.FC<CollageSlideProps> = ({ slide }) => {
           <div
             key={slot.id}
             style={{
-              backgroundColor: "#000",
+              backgroundColor: background,
               height: `${slot.height}%`,
               left: `${slot.x}%`,
               overflow: "hidden",
@@ -91,6 +96,7 @@ export const CollageSlide: React.FC<CollageSlideProps> = ({ slide }) => {
           </div>
         );
       })}
+      <CaptionOverlay slide={slide} />
     </AbsoluteFill>
   );
 };

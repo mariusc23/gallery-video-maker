@@ -49,10 +49,12 @@ export function usePlayerBridge(ref: RefObject<null | PlayerRef>): void {
     player.addEventListener("frameupdate", onFrame);
     player.addEventListener("play", onPlay);
     player.addEventListener("pause", onPause);
+    player.addEventListener("ended", onPause);
     return () => {
       player.removeEventListener("frameupdate", onFrame);
       player.removeEventListener("play", onPlay);
       player.removeEventListener("pause", onPause);
+      player.removeEventListener("ended", onPause);
       if (activePlayer === player) activePlayer = null;
       setPlaying(false);
     };

@@ -1,10 +1,15 @@
 import type { CollageLayout, Photo, Slide, SlotCropConfig } from "@/types";
 
-import { DEFAULT_SLOT_CROP } from "@/types";
+import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SLOT_CROP } from "@/types";
 import {
   calculateContainDestRect,
   calculateCropSourceRect,
 } from "@/utils/cropUtils";
+import {
+  drawSlideCaption,
+  slideBackground,
+  type SlideLook,
+} from "@/utils/drawCaption";
 
 export type FrameSource =
   HTMLCanvasElement | HTMLImageElement | OffscreenCanvas;
@@ -20,10 +25,16 @@ export class CanvasRenderer {
   private ctx: CanvasRenderingContext2D;
   private height: number;
   private imageCache: Map<string, HTMLImageElement> = new Map();
+  private look: SlideLook;
   private slotSources: Map<string, FrameSource> = new Map();
   private width: number;
 
-  constructor(width: number, height: number) {
+  constructor(
+    width: number,
+    height: number,
+    look: SlideLook = DEFAULT_PROJECT_SETTINGS
+  ) {
+    this.look = look;
     this.canvas = document.createElement("canvas");
     this.canvas.width = width;
     this.canvas.height = height;
@@ -103,9 +114,9 @@ export class CanvasRenderer {
     ctx: CanvasRenderingContext2D,
     slide: Slide,
     layouts: CollageLayout[],
-    _time: SlideTime
+    time: SlideTime
   ): void {
-    ctx.fillStyle = "#000000";
+    ctx.fillStyle = slideBackground(slide, this.look);
     ctx.fillRect(0, 0, this.width, this.height);
 
     const layout = layouts.find((l) => l.id === slide.layoutId);
@@ -130,6 +141,14 @@ export class CanvasRenderer {
         slide.slotCrops?.[idx] ?? DEFAULT_SLOT_CROP
       );
     });
+
+    drawSlideCaption(
+      ctx,
+      slide,
+      this.look,
+      { height: this.height, width: this.width },
+      time
+    );
   }
 }
 

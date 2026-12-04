@@ -1,11 +1,13 @@
 import { GripVertical } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { AddTitleSlideButton } from "@/components/Captions/AddTitleSlideButton";
 import { type OpenedProjectFile } from "@/components/Project/LoadProjectDialog";
 import { RecentProjectsList } from "@/components/Project/RecentProjectsList";
-import { COLLAGE_LAYOUTS } from "@/data/layouts";
+import { COLLAGE_LAYOUTS, isTitleSlide } from "@/data/layouts";
 import { cn } from "@/lib/utils";
 import { useGalleryStore } from "@/store/useGalleryStore";
+import { type Slide } from "@/types";
 import { isMediaFile } from "@/utils/videoUtils";
 
 interface TimelineSidebarProps {
@@ -175,11 +177,14 @@ export function TimelineSidebar({
       onDragOver={handleFileDragOver}
       onDrop={handleFileDrop}
     >
-      <div className="mb-4">
-        <h2 className="text-sm font-semibold">Timeline</h2>
-        <p className="text-muted-foreground text-xs">
-          {slides.length} {slides.length === 1 ? "slide" : "slides"}
-        </p>
+      <div className="mb-4 flex items-start justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold">Timeline</h2>
+          <p className="text-muted-foreground text-xs">
+            {slides.length} {slides.length === 1 ? "slide" : "slides"}
+          </p>
+        </div>
+        <AddTitleSlideButton />
       </div>
 
       <div className="flex-1 space-y-2">
@@ -236,8 +241,7 @@ export function TimelineSidebar({
                   <div className="min-w-0 flex-1">
                     <div className="font-medium">Slide {index + 1}</div>
                     <div className="text-muted-foreground truncate">
-                      {COLLAGE_LAYOUTS.find((l) => l.id === slide.layoutId)
-                        ?.name || "Unknown"}
+                      {slideLabel(slide)}
                       {" · "}
                       {(slide.duration / 30).toFixed(1)}s
                     </div>
@@ -249,5 +253,12 @@ export function TimelineSidebar({
         )}
       </div>
     </div>
+  );
+}
+
+function slideLabel(slide: Slide): string {
+  if (isTitleSlide(slide)) return `Title: ${slide.caption?.text || "Untitled"}`;
+  return (
+    COLLAGE_LAYOUTS.find((l) => l.id === slide.layoutId)?.name || "Unknown"
   );
 }

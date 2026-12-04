@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { COLLAGE_LAYOUTS } from "@/data/layouts";
+import { layoutsForAspect } from "@/data/layouts";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 import { MediaGrid } from "./MediaGrid";
@@ -52,6 +52,7 @@ export function MediaLibraryDialog({
   const photoList = Object.values(photos);
   const selectedSlideIds = useGalleryStore((state) => state.selectedSlideIds);
   const slides = useGalleryStore((state) => state.slides);
+  const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
 
   const createSlidesFromPhotos = useGalleryStore(
     (state) => state.createSlidesFromPhotos
@@ -207,7 +208,7 @@ export function MediaLibraryDialog({
                       <SelectItem value="auto">
                         Auto (fit based on orientation)
                       </SelectItem>
-                      {COLLAGE_LAYOUTS.map((layout) => (
+                      {layoutsForAspect(aspectRatio).map((layout) => (
                         <SelectItem key={layout.id} value={layout.id}>
                           {layout.name} ({layout.photoCount} photos)
                         </SelectItem>

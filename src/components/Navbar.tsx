@@ -1,5 +1,6 @@
 import { Download, FolderOpen, Images, Redo2, Save, Undo2 } from "lucide-react";
 
+import { ProjectStyleDialog } from "@/components/Captions/ProjectStyleDialog";
 import { ThemePicker } from "@/components/Themes/ThemePicker";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -76,6 +77,7 @@ export function Navbar({
         <div className="ml-auto flex gap-2">
           <UpdateButton />
           <HistoryButtons />
+          <ProjectStyleDialog />
           <Button
             onClick={onLoadProject}
             size="sm"

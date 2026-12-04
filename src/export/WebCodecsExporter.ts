@@ -97,7 +97,7 @@ export class WebCodecsExporter {
       totalFrames,
     });
 
-    const renderer = new CanvasRenderer(width, height);
+    const renderer = new CanvasRenderer(width, height, this.options.settings);
     await renderer.preloadImages(photos);
     this.throwIfCancelled();
 

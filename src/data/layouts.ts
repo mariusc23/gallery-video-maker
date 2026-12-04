@@ -1,6 +1,16 @@
-import type { AspectRatioId, CollageLayout } from "@/types";
+import type { AspectRatioId, CollageLayout, Slide } from "@/types";
+
+export const TITLE_LAYOUT_ID = "title";
 
 export const COLLAGE_LAYOUTS: CollageLayout[] = [
+  {
+    aspectRatio: 16 / 9,
+    id: TITLE_LAYOUT_ID,
+    name: "Title",
+    photoCount: 0,
+    slots: [],
+  },
+
   // 1 photo (single)
   {
     aspectRatio: 16 / 9,
@@ -213,6 +223,10 @@ const FRAME_ASPECTS: Record<AspectRatioId, number> = {
 
 export function frameAspect(aspectRatio: AspectRatioId): number {
   return FRAME_ASPECTS[aspectRatio];
+}
+
+export function isTitleSlide(slide: Pick<Slide, "layoutId">): boolean {
+  return slide.layoutId === TITLE_LAYOUT_ID;
 }
 
 // Layouts that take photos and suit the frame. Title layouts have no photos.
