@@ -1,16 +1,24 @@
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 
-import type { ExportProgress as ExportProgressType } from "@/export/types";
+import type {
+  ExportFormat,
+  ExportProgress as ExportProgressType,
+} from "@/export/types";
 
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 
 interface ExportProgressProps {
+  format: ExportFormat;
   onCancel: () => void;
   progress: ExportProgressType | null;
 }
 
-export function ExportProgress({ onCancel, progress }: ExportProgressProps) {
+export function ExportProgress({
+  format,
+  onCancel,
+  progress,
+}: ExportProgressProps) {
   if (!progress) return null;
 
   const formatTime = (seconds: null | number): string => {
@@ -20,14 +28,15 @@ export function ExportProgress({ onCancel, progress }: ExportProgressProps) {
     return `${mins}:${secs.toString().padStart(2, "0")}`;
   };
 
+  const isProject = format === "fcpxml";
   const statusLabels: Record<string, string> = {
     cancelled: "Export cancelled",
     complete: "Export complete!",
-    encoding: "Finalizing video...",
+    encoding: isProject ? "Packaging project..." : "Finalizing video...",
     error: "Export failed",
     idle: "",
     preparing: "Loading images...",
-    rendering: "Rendering frames...",
+    rendering: isProject ? "Preparing media..." : "Rendering frames...",
   };
 
   const isComplete = progress.status === "complete";
@@ -58,9 +67,14 @@ export function ExportProgress({ onCancel, progress }: ExportProgressProps) {
 
           <div className="text-muted-foreground flex justify-between text-xs">
             <span>
-              Frame {progress.currentFrame} / {progress.totalFrames}
+              {isProject ? "Image" : "Frame"} {progress.currentFrame} /{" "}
+              {progress.totalFrames}
             </span>
-            <span>{formatTime(progress.estimatedTimeRemaining)} remaining</span>
+            {!isProject && (
+              <span>
+                {formatTime(progress.estimatedTimeRemaining)} remaining
+              </span>
+            )}
           </div>
 
           <div className="flex justify-center">

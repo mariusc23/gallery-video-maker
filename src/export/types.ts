@@ -1,3 +1,4 @@
+export type ExportFormat = "fcpxml" | "video";
 export type ExportFps = 24 | 30 | 60;
 export type ExportResolution = "4k" | "720p" | "1080p";
 
@@ -28,6 +29,11 @@ export const FPS_OPTIONS: { label: string; value: ExportFps }[] = [
   { label: "24 fps (Cinema)", value: 24 },
   { label: "30 fps (Standard)", value: 30 },
   { label: "60 fps (Smooth)", value: 60 },
+];
+
+export const FORMAT_OPTIONS: { label: string; value: ExportFormat }[] = [
+  { label: "Video file", value: "video" },
+  { label: "Final Cut Pro project", value: "fcpxml" },
 ];
 
 export interface ExportOptions {

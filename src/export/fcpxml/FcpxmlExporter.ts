@@ -1,0 +1,151 @@
+import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
+
+import type { CollageLayout, Photo, Slide } from "@/types";
+
+import type { ExportOptions, ExportProgress } from "../types";
+
+import { RESOLUTION_CONFIGS } from "../types";
+import {
+  buildFcpxmlProject,
+  type FcpxmlMediaFile,
+  type PixelRect,
+} from "./buildFcpxmlProject";
+
+const BUNDLE_NAME = "Gallery Video";
+const CROP_JPEG_QUALITY = 0.95;
+
+export class FcpxmlExporter {
+  private abortController: AbortController | null = null;
+  private options: ExportOptions;
+
+  constructor(options: ExportOptions) {
+    this.options = options;
+  }
+
+  cancel(): void {
+    this.abortController?.abort();
+  }
+
+  async export(
+    slides: Slide[],
+    photos: Record<string, Photo>,
+    layouts: CollageLayout[],
+    onProgress: (progress: ExportProgress) => void
+  ): Promise<Blob> {
+    this.abortController = new AbortController();
+    const { signal } = this.abortController;
+    const { height, width } = RESOLUTION_CONFIGS[this.options.resolution];
+
+    const project = buildFcpxmlProject({
+      fps: this.options.fps,
+      height,
+      layouts,
+      name: BUNDLE_NAME,
+      photos,
+      slides,
+      width,
+    });
+
+    const total = project.mediaFiles.length;
+    const report = (current: number, status: ExportProgress["status"]) =>
+      onProgress({
+        currentFrame: current,
+        estimatedTimeRemaining: null,
+        percentage: total === 0 ? 100 : (current / total) * 100,
+        status,
+        totalFrames: total,
+      });
+
+    report(0, "rendering");
+
+    const root = `${BUNDLE_NAME}.fcpxmld`;
+    const entries: { data: Uint8Array; path: string }[] = [];
+    for (const [index, media] of project.mediaFiles.entries()) {
+      if (signal.aborted) throw new Error("Export cancelled");
+      entries.push({
+        data: await readMedia(media, photos[media.photoId]),
+        path: `${root}/Media/${media.fileName}`,
+      });
+      report(index + 1, "rendering");
+    }
+
+    report(total, "encoding");
+    const blob = await zipEntries(project.xml, `${root}/Info.fcpxml`, entries);
+    report(total, "complete");
+    return blob;
+  }
+}
+
+async function cropToJpeg(url: string, crop: PixelRect): Promise<Uint8Array> {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+
+  const canvas = document.createElement("canvas");
+  canvas.width = crop.width;
+  canvas.height = crop.height;
+  canvas
+    .getContext("2d")!
+    .drawImage(
+      img,
+      crop.x,
+      crop.y,
+      crop.width,
+      crop.height,
+      0,
+      0,
+      crop.width,
+      crop.height
+    );
+
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, "image/jpeg", CROP_JPEG_QUALITY)
+  );
+  if (!blob) throw new Error("Failed to encode cropped image");
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+async function readMedia(
+  media: FcpxmlMediaFile,
+  photo: Photo
+): Promise<Uint8Array> {
+  if (media.crop) return cropToJpeg(photo.url, media.crop);
+  const response = await fetch(photo.url);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+function zipEntries(
+  xml: string,
+  xmlPath: string,
+  entries: { data: Uint8Array; path: string }[]
+): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const chunks: Uint8Array[] = [];
+    const zip = new Zip((err, chunk, final) => {
+      if (err) {
+        reject(err);
+        return;
+      }
+      chunks.push(chunk);
+      if (final) {
+        resolve(
+          new Blob(
+            chunks.map((c) => new Uint8Array(c)),
+            { type: "application/zip" }
+          )
+        );
+      }
+    });
+
+    const info = new ZipDeflate(xmlPath, { level: 6 });
+    zip.add(info);
+    info.push(strToU8(xml), true);
+
+    for (const { data, path } of entries) {
+      const file = new ZipPassThrough(path);
+      zip.add(file);
+      file.push(data, true);
+    }
+    zip.end();
+  });
+}

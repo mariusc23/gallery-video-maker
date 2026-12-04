@@ -61,7 +61,7 @@ export function Navbar({
           </Button>
           <Button onClick={onExport}>
             <Download className="mr-2 h-4 w-4" />
-            Export Video
+            Export
           </Button>
         </div>
       </div>

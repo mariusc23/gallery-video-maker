@@ -4,24 +4,30 @@ import { COLLAGE_LAYOUTS } from "@/data/layouts";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 import type {
+  ExportFormat,
   ExportFps,
   ExportOptions,
   ExportProgress,
   ExportResolution,
 } from "./types";
 
+import { FcpxmlExporter } from "./fcpxml/FcpxmlExporter";
 import { VideoExporter } from "./VideoExporter";
 
 export function useExport() {
   const [isExporting, setIsExporting] = useState(false);
   const [progress, setProgress] = useState<ExportProgress | null>(null);
-  const exporterRef = useRef<null | VideoExporter>(null);
+  const exporterRef = useRef<FcpxmlExporter | null | VideoExporter>(null);
 
   const slides = useGalleryStore((state) => state.slides);
   const photos = useGalleryStore((state) => state.photos);
 
   const startExport = useCallback(
-    async (resolution: ExportResolution, fps: ExportFps) => {
+    async (
+      format: ExportFormat,
+      resolution: ExportResolution,
+      fps: ExportFps
+    ) => {
       if (slides.length === 0) {
         console.error("No slides to export");
         return;
@@ -37,7 +43,10 @@ export function useExport() {
       });
 
       const options: ExportOptions = { fps, resolution };
-      const exporter = new VideoExporter(options);
+      const exporter =
+        format === "fcpxml"
+          ? new FcpxmlExporter(options)
+          : new VideoExporter(options);
       exporterRef.current = exporter;
 
       try {
@@ -48,8 +57,12 @@ export function useExport() {
           setProgress
         );
 
-        // Determine file extension based on blob type
-        const extension = blob.type.includes("mp4") ? "mp4" : "webm";
+        const extension =
+          format === "fcpxml"
+            ? "fcpxmld.zip"
+            : blob.type.includes("mp4")
+              ? "mp4"
+              : "webm";
 
         // Trigger download
         const url = URL.createObjectURL(blob);

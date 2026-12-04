@@ -18,8 +18,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  type ExportFormat,
   type ExportFps,
   type ExportResolution,
+  FORMAT_OPTIONS,
   FPS_OPTIONS,
   RESOLUTION_CONFIGS,
 } from "@/export/types";
@@ -33,6 +35,7 @@ interface ExportDialogProps {
 }
 
 export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
+  const [format, setFormat] = useState<ExportFormat>("video");
   const [resolution, setResolution] = useState<ExportResolution>("1080p");
   const [fps, setFps] = useState<ExportFps>(30);
   const {
@@ -45,7 +48,7 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
   } = useExport();
 
   const handleExport = () => {
-    startExport(resolution, fps);
+    startExport(format, resolution, fps);
   };
 
   const handleClose = () => {
@@ -67,16 +70,37 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Video className="h-5 w-5" />
-            Export Video
+            Export
           </DialogTitle>
           <DialogDescription>
-            Choose your export settings and render the video
+            {format === "fcpxml"
+              ? "Create a Final Cut Pro project with the original photos"
+              : "Choose your export settings and render the video"}
           </DialogDescription>
         </DialogHeader>
 
         {!isExporting && !showResults ? (
           <>
             <div className="space-y-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Format</label>
+                <Select
+                  onValueChange={(v) => setFormat(v as ExportFormat)}
+                  value={format}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FORMAT_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
               <div className="space-y-2">
                 <label className="text-sm font-medium">Resolution</label>
                 <Select
@@ -137,7 +161,11 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
           </>
         ) : (
           <>
-            <ExportProgress onCancel={cancelExport} progress={progress} />
+            <ExportProgress
+              format={format}
+              onCancel={cancelExport}
+              progress={progress}
+            />
             {showResults && (
               <DialogFooter>
                 <Button onClick={handleClose}>Close</Button>
