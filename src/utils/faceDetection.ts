@@ -18,7 +18,7 @@ let initPromise: null | Promise<FaceDetector | null> = null;
  * Returns null if detection fails or no faces are found.
  */
 export async function detectFaceCenter(
-  img: HTMLImageElement
+  img: HTMLCanvasElement | HTMLImageElement | OffscreenCanvas
 ): Promise<FaceCenter | null> {
   try {
     const detector = await getDetector();

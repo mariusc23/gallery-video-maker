@@ -174,8 +174,10 @@ async function restoreSession({ data, dir, id }: ClaimedSession) {
         file,
         height: stored.height,
         id: stored.id,
+        kind: stored.kind ?? "image",
         thumbnail: stored.thumbnail,
         url: URL.createObjectURL(file),
+        video: stored.video,
         width: stored.width,
       };
     } catch (error) {

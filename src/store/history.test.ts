@@ -32,6 +32,7 @@ const { makePhoto } = vi.hoisted(() => ({
     file: new File([id], `${id}.jpg`, { type: "image/jpeg" }),
     height: 1000,
     id,
+    kind: "image",
     thumbnail: "",
     url: `blob:${id}`,
     width: Math.round(1000 * aspectRatio),

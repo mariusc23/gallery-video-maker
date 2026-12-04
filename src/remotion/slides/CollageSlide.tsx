@@ -1,9 +1,16 @@
-import { AbsoluteFill, Img } from "remotion";
+import {
+  AbsoluteFill,
+  Freeze,
+  Html5Video,
+  Img,
+  useCurrentFrame,
+} from "remotion";
 
-import type { Slide } from "@/types";
+import type { Photo, Slide, SlotCropConfig } from "@/types";
 
 import { COLLAGE_LAYOUTS } from "@/data/layouts";
 import { useGalleryStore } from "@/store/useGalleryStore";
+import { clipRange, isVideo } from "@/utils/clipTiming";
 import { getCropStyles, getSlotCropConfig } from "@/utils/cropUtils";
 
 interface CollageSlideProps {
@@ -54,7 +61,7 @@ export const CollageSlide: React.FC<CollageSlideProps> = ({ slide }) => {
                 width: `${slot.width}%`,
               }}
             >
-              No photo
+              Empty
             </div>
           );
         }
@@ -76,10 +83,37 @@ export const CollageSlide: React.FC<CollageSlideProps> = ({ slide }) => {
               zIndex: slot.zIndex || 0,
             }}
           >
-            <Img src={photo.url} style={cropStyles} />
+            {isVideo(photo) ? (
+              <ClipView crop={cropConfig} photo={photo} style={cropStyles} />
+            ) : (
+              <Img src={photo.url} style={cropStyles} />
+            )}
           </div>
         );
       })}
     </AbsoluteFill>
+  );
+};
+
+interface ClipViewProps {
+  crop: SlotCropConfig;
+  photo: Photo;
+  style: React.CSSProperties;
+}
+
+const ClipView: React.FC<ClipViewProps> = ({ crop, photo, style }) => {
+  const frame = useCurrentFrame();
+  const range = clipRange(photo, crop);
+  const length = range.end - range.start;
+
+  return (
+    <Freeze active={frame >= length} frame={length - 1}>
+      <Html5Video
+        muted={crop.muted || !photo.video?.hasAudio}
+        src={photo.url}
+        style={style}
+        trimBefore={range.start}
+      />
+    </Freeze>
   );
 };

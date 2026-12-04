@@ -1,6 +1,9 @@
 import {
+  AudioBufferSource,
+  type AudioCodec,
   BufferTarget,
   CanvasSource,
+  getFirstEncodableAudioCodec,
   getFirstEncodableVideoCodec,
   Mp4OutputFormat,
   Output,
@@ -11,19 +14,27 @@ import {
 
 import type { CollageLayout, Photo, Slide } from "@/types";
 
+import { clipRange, clipSecondsAt, isVideo } from "@/utils/clipTiming";
+
 import type { ExportOptions, ExportProgress } from "./types";
 
+import { AudioMixer, MIX_CHANNELS, MIX_SAMPLE_RATE } from "./audioMix";
 import { CanvasRenderer } from "./CanvasRenderer";
+import { ClipReader } from "./clipReader";
+import { collectAudioSegments, slideFrameLayout } from "./exportTimeline";
 import { renderTransitionFrame } from "./transitions";
 import { RESOLUTION_CONFIGS } from "./types";
 
-const BASE_FPS = 30;
+const AUDIO_BITRATE = 192_000;
+const AUDIO_WINDOW_SAMPLES = 20 * MIX_SAMPLE_RATE;
 const PROGRESS_INTERVAL_MS = 100;
 
 interface Container {
   codec: VideoCodec;
   format: "mp4" | "webm";
 }
+
+type SlideReaders = Map<number, ClipReader>;
 
 export class WebCodecsExporter {
   private cancelled = false;
@@ -75,10 +86,8 @@ export class WebCodecsExporter {
     const { fps } = this.options;
     const { bitrate, height, width } =
       RESOLUTION_CONFIGS[this.options.resolution];
-    const fpsRatio = fps / BASE_FPS;
-    const totalFrames = Math.ceil(
-      slides.reduce((sum, slide) => sum + slide.duration * fpsRatio, 0)
-    );
+    const frameLayout = slideFrameLayout(slides, fps);
+    const totalFrames = frameLayout.reduce((sum, s) => sum + s.frames, 0);
 
     onProgress({
       currentFrame: 0,
@@ -101,11 +110,34 @@ export class WebCodecsExporter {
       target,
     });
     this.output = output;
-    const source = new CanvasSource(renderer.getCanvas(), {
+    const videoSource = new CanvasSource(renderer.getCanvas(), {
       codec: this.container.codec,
       quality: new Quality({ bitrate }),
     });
-    output.addVideoTrack(source, { frameRate: fps });
+    output.addVideoTrack(videoSource, { frameRate: fps });
+
+    const audioSegments = collectAudioSegments(slides, photos, fps);
+    const audioCodec =
+      audioSegments.length > 0 ? await this.findAudioCodec() : null;
+    const audioSource = audioCodec
+      ? new AudioBufferSource({ bitrate: AUDIO_BITRATE, codec: audioCodec })
+      : null;
+    if (audioSource) output.addAudioTrack(audioSource);
+    const mixer = audioSource ? new AudioMixer(audioSegments) : null;
+    const totalSamples = Math.round((totalFrames / fps) * MIX_SAMPLE_RATE);
+    let mixedSamples = 0;
+    const addAudioUntil = async (sample: number) => {
+      if (!mixer || !audioSource) return;
+      while (mixedSamples < Math.min(sample, totalSamples)) {
+        const length = Math.min(
+          AUDIO_WINDOW_SAMPLES,
+          totalSamples - mixedSamples
+        );
+        await audioSource.add(await mixer.mix(mixedSamples, length));
+        mixedSamples += length;
+      }
+    };
+
     await output.start();
 
     const startTime = performance.now();
@@ -113,7 +145,8 @@ export class WebCodecsExporter {
     let frameIndex = 0;
     const addFrame = async () => {
       this.throwIfCancelled();
-      await source.add(frameIndex / fps, 1 / fps);
+      await addAudioUntil(Math.round((frameIndex / fps) * MIX_SAMPLE_RATE) + 1);
+      await videoSource.add(frameIndex / fps, 1 / fps);
       frameIndex++;
       const now = performance.now();
       if (now - lastReportTime >= PROGRESS_INTERVAL_MS) {
@@ -122,33 +155,95 @@ export class WebCodecsExporter {
       }
     };
 
-    for (let slideIndex = 0; slideIndex < slides.length; slideIndex++) {
+    const openReaders = async (slideIndex: number): Promise<SlideReaders> => {
       const slide = slides[slideIndex];
-      const nextSlide = slides[slideIndex + 1];
-      const transitionFrames = nextSlide
-        ? Math.ceil(slide.transition.duration * fpsRatio)
-        : 0;
-      const contentFrames =
-        Math.ceil(slide.duration * fpsRatio) - transitionFrames;
+      const readers: SlideReaders = new Map();
+      for (const [slotIndex, photoId] of slide.photoIds.entries()) {
+        const photo = photos[photoId];
+        if (!isVideo(photo)) continue;
+        const range = clipRange(photo, slide.slotCrops?.[slotIndex]);
+        const count = Math.min(
+          frameLayout[slideIndex].frames,
+          Math.ceil(((range.end - range.start) * fps) / 30)
+        );
+        const timestamps = Array.from(
+          { length: count },
+          (_, i) => photo.video.startTime + clipSecondsAt(range, i, fps)
+        );
+        readers.set(slotIndex, await ClipReader.open(photo.file, timestamps));
+      }
+      return readers;
+    };
+    const showFrames = async (
+      slide: Slide,
+      readers: SlideReaders,
+      frameInSlide: number
+    ) => {
+      for (const [slotIndex, reader] of readers) {
+        renderer.setSlotSource(
+          slide.id,
+          slotIndex,
+          await reader.frameAt(frameInSlide)
+        );
+      }
+    };
 
-      renderer.renderSlide(slide, photos, layouts);
-      for (let frame = 0; frame < contentFrames; frame++) {
-        await addFrame();
+    const openReaderSets = new Set<SlideReaders>();
+    const track = async (readers: Promise<SlideReaders>) => {
+      const opened = await readers;
+      openReaderSets.add(opened);
+      return opened;
+    };
+    const release = (slide: Slide, readers: SlideReaders) => {
+      for (const reader of readers.values()) reader.close();
+      openReaderSets.delete(readers);
+      renderer.clearSlotSources(slide.id);
+    };
+
+    try {
+      let readers = slides.length > 0 ? await track(openReaders(0)) : null;
+      for (let slideIndex = 0; slideIndex < slides.length; slideIndex++) {
+        const slide = slides[slideIndex];
+        const nextSlide = slides[slideIndex + 1];
+        const { contentFrames, transitionFrames } = frameLayout[slideIndex];
+        const currentReaders = readers ?? new Map();
+
+        for (let frame = 0; frame < contentFrames; frame++) {
+          if (frame === 0 || currentReaders.size > 0) {
+            await showFrames(slide, currentReaders, frame);
+            renderer.renderSlide(slide, photos, layouts);
+          }
+          await addFrame();
+        }
+
+        let nextReaders: null | SlideReaders = null;
+        if (nextSlide) nextReaders = await track(openReaders(slideIndex + 1));
+        for (let frame = 0; frame < transitionFrames; frame++) {
+          await showFrames(slide, currentReaders, contentFrames + frame);
+          await showFrames(nextSlide, nextReaders ?? new Map(), 0);
+          renderTransitionFrame(slide.transition.type, {
+            ctx: renderer.getContext(),
+            height,
+            incomingSlide: nextSlide,
+            layouts,
+            outgoingSlide: slide,
+            progress: frame / transitionFrames,
+            renderer,
+            width,
+          });
+          await addFrame();
+        }
+
+        release(slide, currentReaders);
+        readers = nextReaders;
       }
 
-      for (let frame = 0; frame < transitionFrames; frame++) {
-        renderTransitionFrame(slide.transition.type, {
-          ctx: renderer.getContext(),
-          height,
-          incomingSlide: nextSlide,
-          layouts,
-          outgoingSlide: slide,
-          progress: frame / transitionFrames,
-          renderer,
-          width,
-        });
-        await addFrame();
+      await addAudioUntil(totalSamples);
+    } finally {
+      for (const readers of openReaderSets) {
+        for (const reader of readers.values()) reader.close();
       }
+      mixer?.close();
     }
 
     onProgress({
@@ -171,6 +266,20 @@ export class WebCodecsExporter {
     return new Blob([target.buffer!], {
       type: this.container.format === "mp4" ? "video/mp4" : "video/webm",
     });
+  }
+
+  private async findAudioCodec(): Promise<AudioCodec | null> {
+    const candidates: AudioCodec[] =
+      this.container.format === "mp4" ? ["aac", "opus"] : ["opus", "vorbis"];
+    const codec = await getFirstEncodableAudioCodec(candidates, {
+      bitrate: AUDIO_BITRATE,
+      numberOfChannels: MIX_CHANNELS,
+      sampleRate: MIX_SAMPLE_RATE,
+    });
+    if (!codec) {
+      console.warn("No audio encoder is available, so the export is silent");
+    }
+    return codec;
   }
 
   private throwIfCancelled(): void {

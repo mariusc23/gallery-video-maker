@@ -116,8 +116,10 @@ function reconstructPhoto(
     file: photoFile,
     height: serialized.height,
     id: serialized.id,
+    kind: serialized.kind ?? "image",
     thumbnail,
     url,
+    video: serialized.video,
     width: serialized.width,
   };
 }

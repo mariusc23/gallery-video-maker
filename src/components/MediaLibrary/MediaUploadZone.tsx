@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { useGalleryStore } from "@/store/useGalleryStore";
+import { isMediaFile } from "@/utils/videoUtils";
 
 interface MediaUploadZoneProps {
   onPhotosUploaded?: (photoIds: string[]) => void;
@@ -37,9 +38,7 @@ export function MediaUploadZone({ onPhotosUploaded }: MediaUploadZoneProps) {
     e.stopPropagation();
     setIsDragActive(false);
 
-    const files = Array.from(e.dataTransfer.files).filter((file) =>
-      file.type.startsWith("image/")
-    );
+    const files = Array.from(e.dataTransfer.files).filter(isMediaFile);
 
     if (files.length > 0) {
       const newPhotoIds = await addPhotos(files);
@@ -76,7 +75,7 @@ export function MediaUploadZone({ onPhotosUploaded }: MediaUploadZoneProps) {
       onDrop={handleDrop}
     >
       <input
-        accept="image/*"
+        accept="image/*,video/*,.mov,.m4v,.mkv"
         className="hidden"
         multiple
         onChange={handleFileInput}
@@ -88,7 +87,7 @@ export function MediaUploadZone({ onPhotosUploaded }: MediaUploadZoneProps) {
           <Loader2 className="text-muted-foreground mx-auto mb-4 h-12 w-12 animate-spin" />
           <p className="mb-3 text-sm font-medium">
             Processing {uploadProgress.completed} of {uploadProgress.total}{" "}
-            photos...
+            files...
           </p>
           <Progress
             className="mx-auto w-48"
@@ -101,14 +100,14 @@ export function MediaUploadZone({ onPhotosUploaded }: MediaUploadZoneProps) {
         <>
           <Upload className="text-muted-foreground mx-auto mb-4 h-12 w-12" />
           {isDragActive ? (
-            <p className="text-sm font-medium">Drop images here...</p>
+            <p className="text-sm font-medium">Drop photos and videos here</p>
           ) : (
             <>
               <p className="mb-1 text-sm font-medium">
-                Drag & drop images here, or click to select
+                Drag photos and videos here, or click to choose
               </p>
               <p className="text-muted-foreground text-xs">
-                PNG, JPG, GIF, WEBP supported
+                JPG, PNG, GIF, WebP photos · MP4, MOV, WebM videos
               </p>
             </>
           )}

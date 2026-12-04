@@ -120,7 +120,7 @@ export function BatchEditPanel() {
           </SelectContent>
         </Select>
         <p className="text-muted-foreground text-xs">
-          Photos will be redistributed across slides to fill all available slots
+          Media will be redistributed across slides to fill all available slots
         </p>
       </div>
 

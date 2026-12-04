@@ -1,0 +1,93 @@
+import { Volume2, VolumeX } from "lucide-react";
+
+import type { Photo, SlotCropConfig } from "@/types";
+
+import { Button } from "@/components/ui/button";
+import { Slider } from "@/components/ui/slider";
+import { beginPointerGesture, recordChange } from "@/store/history";
+import { useGalleryStore } from "@/store/useGalleryStore";
+import {
+  BASE_FPS,
+  clipFrameCount,
+  clipRange,
+  formatClipTime,
+  MIN_TRIM_FRAMES,
+} from "@/utils/clipTiming";
+
+interface ClipControlsProps {
+  crop: SlotCropConfig;
+  photo: Photo;
+  slideId: string;
+  slotIndex: number;
+}
+
+export function ClipControls({
+  crop,
+  photo,
+  slideId,
+  slotIndex,
+}: ClipControlsProps) {
+  const updateSlotCrop = useGalleryStore((state) => state.updateSlotCrop);
+  const total = clipFrameCount(photo);
+  const range = clipRange(photo, crop);
+  const hasAudio = photo.video?.hasAudio ?? false;
+
+  const handleTrim = ([trimStart, trimEnd]: number[]) =>
+    recordChange(
+      "Trim clip",
+      () => updateSlotCrop(slideId, slotIndex, { trimEnd, trimStart }),
+      { mergeKey: `trim:${slideId}:${slotIndex}` }
+    );
+
+  const handleToggleMute = () =>
+    recordChange(crop.muted ? "Unmute clip" : "Mute clip", () =>
+      updateSlotCrop(slideId, slotIndex, { muted: !crop.muted })
+    );
+
+  return (
+    <div className="space-y-2 rounded-md border p-2">
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="font-medium">Trim</span>
+        <span className="text-muted-foreground tabular-nums">
+          {formatClipTime(range.start)}–{formatClipTime(range.end)} ·{" "}
+          {((range.end - range.start) / BASE_FPS).toFixed(1)}s
+        </span>
+      </div>
+      <Slider
+        aria-label="Trim clip"
+        disabled={total < 2}
+        max={total}
+        min={0}
+        minStepsBetweenThumbs={Math.max(
+          1,
+          Math.min(MIN_TRIM_FRAMES, total - 1)
+        )}
+        onPointerDown={() => beginPointerGesture("Trim clip")}
+        onValueChange={handleTrim}
+        step={1}
+        value={[range.start, range.end]}
+      />
+      {hasAudio && (
+        <Button
+          aria-pressed={!crop.muted}
+          className="h-7 w-full text-xs"
+          onClick={handleToggleMute}
+          size="sm"
+          variant="outline"
+        >
+          {crop.muted ? (
+            <>
+              <VolumeX className="mr-1 h-3 w-3" />
+              Muted
+            </>
+          ) : (
+            <>
+              <Volume2 className="mr-1 h-3 w-3" />
+              Sound on
+            </>
+          )}
+        </Button>
+      )}
+    </div>
+  );
+}

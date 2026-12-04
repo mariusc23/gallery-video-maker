@@ -2,6 +2,7 @@ import { create, type StoreApi } from "zustand";
 
 import type { Photo, Slide } from "@/types";
 
+import { normalizeSlides } from "@/utils/clipTiming";
 import { revokePhotoUrls } from "@/utils/photoUtils";
 
 import type { GalleryStore } from "./useGalleryStore";
@@ -121,7 +122,7 @@ export function replaceDocument(document: GalleryDocument): void {
       photos: document.photos,
       playheadFrame: 0,
       selectedSlideIds: new Set(),
-      slides: document.slides,
+      slides: normalizeSlides(document.slides, document.photos),
     });
   } finally {
     isApplying = false;

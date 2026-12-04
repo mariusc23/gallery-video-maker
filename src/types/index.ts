@@ -1,3 +1,5 @@
+export type MediaKind = "image" | "video";
+
 // Crop configuration for a photo slot
 export type ObjectFit = "contain" | "cover";
 
@@ -8,15 +10,20 @@ export interface Photo {
   file: File;
   height: number;
   id: string;
+  kind: MediaKind;
   thumbnail: string; // base64 data URL for thumbnails
   url: string; // Object URL for display
+  video?: VideoInfo;
   width: number;
 }
 
 export interface SlotCropConfig {
+  muted?: boolean;
   objectFit: ObjectFit;
   offsetX: number; // -1 to 1, 0 = centered
   offsetY: number; // -1 to 1, 0 = centered
+  trimEnd?: number; // in frames at 30fps from the start of the clip
+  trimStart?: number; // in frames at 30fps from the start of the clip
 }
 
 export interface TransitionConfig {
@@ -27,6 +34,15 @@ export interface TransitionConfig {
 // Transition types
 export type TransitionType =
   "blur" | "fade" | "kenBurns" | "none" | "rotate" | "slide" | "zoom";
+
+export interface VideoInfo {
+  audioChannels: number;
+  audioSampleRate: number;
+  duration: number; // seconds
+  frameRate: number;
+  hasAudio: boolean;
+  startTime: number; // seconds, timestamp of the first frame in the file
+}
 
 export const DEFAULT_SLOT_CROP: SlotCropConfig = {
   objectFit: "cover",

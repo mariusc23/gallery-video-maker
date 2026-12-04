@@ -50,8 +50,8 @@ export function UpdateButton() {
           <AlertDialogHeader>
             <AlertDialogTitle>Update and reload?</AlertDialogTitle>
             <AlertDialogDescription>
-              A new version is available. Reloading clears the current photos
-              and slides, so save your project first if you want to keep it.
+              A new version is available. Reloading clears the current media and
+              slides, so save your project first if you want to keep it.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

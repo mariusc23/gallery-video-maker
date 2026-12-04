@@ -22,6 +22,7 @@ import { startAutosave } from "@/project/autosave";
 import { saveProject } from "@/project/saveProject";
 import { PROJECT_FILE_EXTENSION } from "@/project/types";
 import { useGalleryStore } from "@/store/useGalleryStore";
+import { isMediaFile } from "@/utils/videoUtils";
 
 const ExportDialog = lazy(() =>
   import("@/components/Export/ExportDialog").then((module) => ({
@@ -89,9 +90,9 @@ function App() {
         return;
       }
 
-      const files = await Promise.all(
-        handles.map((handle) => handle.getFile())
-      );
+      const files = (
+        await Promise.all(handles.map((handle) => handle.getFile()))
+      ).filter(isMediaFile);
       const photoIds = await useGalleryStore.getState().addPhotos(files);
       if (photoIds.length > 0) handleOpenMediaLibraryWithPhotos(photoIds);
     },

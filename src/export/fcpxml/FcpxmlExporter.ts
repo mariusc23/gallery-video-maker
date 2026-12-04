@@ -10,6 +10,7 @@ import {
   type FcpxmlMediaFile,
   type PixelRect,
 } from "./buildFcpxmlProject";
+import { readFinalCutClip } from "./finalCutMedia";
 
 const BUNDLE_NAME = "Gallery Video";
 const CROP_JPEG_QUALITY = 0.95;
@@ -105,10 +106,38 @@ async function cropToJpeg(url: string, crop: PixelRect): Promise<Uint8Array> {
   return new Uint8Array(await blob.arrayBuffer());
 }
 
+async function frameToJpeg(photo: Photo, time: number): Promise<Uint8Array> {
+  const { ALL_FORMATS, BlobSource, CanvasSink, Input } =
+    await import("mediabunny");
+  const input = new Input({
+    formats: ALL_FORMATS,
+    source: new BlobSource(photo.file),
+  });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    const frame = track && (await new CanvasSink(track).getCanvas(time));
+    if (!frame) throw new Error(`Could not read a frame of ${photo.file.name}`);
+    const canvas = document.createElement("canvas");
+    canvas.width = frame.canvas.width;
+    canvas.height = frame.canvas.height;
+    canvas.getContext("2d")!.drawImage(frame.canvas, 0, 0);
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", CROP_JPEG_QUALITY)
+    );
+    if (!blob) throw new Error("Failed to encode a video frame");
+    return new Uint8Array(await blob.arrayBuffer());
+  } finally {
+    input.dispose();
+  }
+}
+
 async function readMedia(
   media: FcpxmlMediaFile,
   photo: Photo
 ): Promise<Uint8Array> {
+  if (media.frameTime !== null) return frameToJpeg(photo, media.frameTime);
+  if (media.kind === "video")
+    return readFinalCutClip(photo.file, media.fileName);
   if (media.crop) return cropToJpeg(photo.url, media.crop);
   const response = await fetch(photo.url);
   return new Uint8Array(await response.arrayBuffer());

@@ -74,7 +74,7 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
           </DialogTitle>
           <DialogDescription>
             {format === "fcpxml"
-              ? "Create a Final Cut Pro project with the original photos"
+              ? "Create a Final Cut Pro project with the original photos and videos"
               : "Choose your export settings and render the video"}
           </DialogDescription>
         </DialogHeader>

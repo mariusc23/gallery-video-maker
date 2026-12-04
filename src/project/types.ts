@@ -1,4 +1,4 @@
-import type { Slide } from "@/types";
+import type { MediaKind, Slide, VideoInfo } from "@/types";
 
 export const PROJECT_FILE_EXTENSION = ".gallery";
 
@@ -16,6 +16,8 @@ export interface SerializedPhoto {
   fileName: string;
   height: number;
   id: string;
+  kind?: MediaKind;
   mimeType: string;
+  video?: VideoInfo;
   width: number;
 }

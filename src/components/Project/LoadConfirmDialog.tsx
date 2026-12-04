@@ -26,7 +26,7 @@ export function LoadConfirmDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Replace current project?</AlertDialogTitle>
           <AlertDialogDescription>
-            Loading a project will replace all current photos and slides. Any
+            Loading a project will replace all current media and slides. Any
             unsaved changes will be lost.
           </AlertDialogDescription>
         </AlertDialogHeader>

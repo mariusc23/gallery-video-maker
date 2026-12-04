@@ -17,7 +17,9 @@ export function serializePhoto(photo: Photo): SerializedPhoto {
     fileName: photo.file?.name || `${photo.id}.jpg`,
     height: photo.height,
     id: photo.id,
+    kind: photo.kind,
     mimeType: photo.file?.type || "image/jpeg",
+    video: photo.video,
     width: photo.width,
   };
 }
@@ -66,8 +68,7 @@ export async function serializeProject(
     const processPhotos = async () => {
       for (let i = 0; i < photoArray.length; i++) {
         const photo = photoArray[i];
-        const mimeType = photo.file?.type || "image/jpeg";
-        const extension = getExtension(mimeType);
+        const extension = getExtension(photo);
 
         // Add photo file (no compression - images are already compressed)
         const photoFile = new ZipPassThrough(`photos/${photo.id}${extension}`);
@@ -104,12 +105,22 @@ export async function serializeProject(
   });
 }
 
-function getExtension(mimeType: string): string {
+function getExtension(photo: Photo): string {
   const extensions: Record<string, string> = {
     "image/gif": ".gif",
     "image/jpeg": ".jpg",
     "image/png": ".png",
     "image/webp": ".webp",
+    "video/mp4": ".mp4",
+    "video/quicktime": ".mov",
+    "video/webm": ".webm",
+    "video/x-m4v": ".m4v",
+    "video/x-matroska": ".mkv",
   };
-  return extensions[mimeType] || ".jpg";
+  const fromName = /\.[A-Za-z0-9]+$/.exec(photo.file?.name ?? "")?.[0];
+  return (
+    extensions[photo.file?.type ?? ""] ??
+    fromName?.toLowerCase() ??
+    (photo.kind === "video" ? ".mp4" : ".jpg")
+  );
 }

@@ -14,14 +14,14 @@ export function MediaGrid({ onTogglePhoto, selectedPhotoIds }: MediaGridProps) {
   if (photoList.length === 0) {
     return (
       <div className="text-muted-foreground py-8 text-center text-sm">
-        No photos uploaded yet
+        Nothing uploaded yet
       </div>
     );
   }
 
   return (
     <div className="space-y-2">
-      <div className="text-sm font-medium">Photos ({photoList.length})</div>
+      <div className="text-sm font-medium">Media ({photoList.length})</div>
       <div className="grid grid-cols-4 gap-4">
         {photoList.map((photo) => (
           <MediaItem

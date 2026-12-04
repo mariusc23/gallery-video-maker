@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { BASE_FPS, clipRange, isVideo } from "@/utils/clipTiming";
 import { clampOffset } from "@/utils/cropUtils";
 
 interface CropPositionEditorProps {
@@ -139,13 +140,24 @@ export function CropPositionEditor({
             ref={containerRef}
             style={{ aspectRatio: slotAspect }}
           >
-            <img
-              alt=""
-              className={canDrag ? "cursor-move" : ""}
-              draggable={false}
-              src={photo.url}
-              style={getPreviewStyles()}
-            />
+            {isVideo(photo) ? (
+              <video
+                className={canDrag ? "cursor-move" : ""}
+                muted
+                playsInline
+                preload="auto"
+                src={`${photo.url}#t=${clipRange(photo, cropConfig).start / BASE_FPS}`}
+                style={getPreviewStyles()}
+              />
+            ) : (
+              <img
+                alt=""
+                className={canDrag ? "cursor-move" : ""}
+                draggable={false}
+                src={photo.url}
+                style={getPreviewStyles()}
+              />
+            )}
 
             {/* Drag hint overlay */}
             {canDrag && !isDragging && (
@@ -161,17 +173,17 @@ export function CropPositionEditor({
           <div className="text-muted-foreground text-sm">
             {cropConfig.objectFit === "contain" ? (
               <p>
-                The full image is shown. Switch to Cover mode to enable
+                The whole picture is shown. Switch to Cover mode to enable
                 cropping.
               </p>
             ) : canDrag ? (
               <p>
-                Drag the image to adjust which part is visible.
+                Drag the picture to adjust which part is visible.
                 {canPanX && " Pan left/right."}
                 {canPanY && " Pan up/down."}
               </p>
             ) : (
-              <p>This image fits the slot perfectly - no adjustment needed.</p>
+              <p>This fits the slot exactly, so there's nothing to adjust.</p>
             )}
           </div>
 

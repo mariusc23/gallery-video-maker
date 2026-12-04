@@ -168,7 +168,7 @@ export function MediaLibraryDialog({
         <DialogHeader>
           <DialogTitle>Media Library</DialogTitle>
           <DialogDescription>
-            Upload photos and create slides for your video
+            Upload photos and videos, then create slides from them
           </DialogDescription>
         </DialogHeader>
 
@@ -183,10 +183,7 @@ export function MediaLibraryDialog({
           {selectedPhotoIds.size > 0 && (
             <div className="space-y-4 border-t pt-4">
               <div className="flex items-center justify-between">
-                <div className="text-sm">
-                  {selectedPhotoIds.size} photo
-                  {selectedPhotoIds.size === 1 ? "" : "s"} selected
-                </div>
+                <div className="text-sm">{selectedPhotoIds.size} selected</div>
                 <Button
                   onClick={handleClearSelection}
                   size="sm"
@@ -219,8 +216,8 @@ export function MediaLibraryDialog({
                   </Select>
                   <p className="text-muted-foreground text-xs">
                     {selectedLayoutId === "auto"
-                      ? "Landscape photos get single slides, portraits are paired side by side"
-                      : "Photos will be divided into multiple slides based on the layout"}
+                      ? "Videos and landscape photos get their own slide, portrait photos are paired side by side"
+                      : "Media will be divided into multiple slides based on the layout"}
                   </p>
                 </div>
               )}

@@ -6,6 +6,7 @@ import { RecentProjectsList } from "@/components/Project/RecentProjectsList";
 import { COLLAGE_LAYOUTS } from "@/data/layouts";
 import { cn } from "@/lib/utils";
 import { useGalleryStore } from "@/store/useGalleryStore";
+import { isMediaFile } from "@/utils/videoUtils";
 
 interface TimelineSidebarProps {
   onOpenMediaLibraryWithPhotos?: (photoIds: string[]) => void;
@@ -156,9 +157,7 @@ export function TimelineSidebar({
     e.preventDefault();
     setIsFileDragOver(false);
 
-    const files = Array.from(e.dataTransfer.files).filter((file) =>
-      file.type.startsWith("image/")
-    );
+    const files = Array.from(e.dataTransfer.files).filter(isMediaFile);
 
     if (files.length > 0) {
       const newPhotoIds = await addPhotos(files);
@@ -189,7 +188,7 @@ export function TimelineSidebar({
             <div className="text-muted-foreground py-8 text-center text-sm">
               No slides yet.
               <br />
-              Upload photos to get started.
+              Add photos or videos to get started.
             </div>
             <RecentProjectsList onOpen={onOpenRecentProject} />
           </div>

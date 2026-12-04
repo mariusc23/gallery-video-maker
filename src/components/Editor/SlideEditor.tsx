@@ -43,9 +43,12 @@ import { cn } from "@/lib/utils";
 import { beginPointerGesture, recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { DEFAULT_SLOT_CROP } from "@/types";
-import { getSlotCropConfig } from "@/utils/cropUtils";
+import { clipSlideDuration, isVideo } from "@/utils/clipTiming";
+import { getInitialSlotCrop, getSlotCropConfig } from "@/utils/cropUtils";
 
+import { VideoBadge } from "../MediaLibrary/VideoBadge";
 import { BatchEditPanel } from "./BatchEditPanel";
+import { ClipControls } from "./ClipControls";
 import { CropPositionEditor } from "./CropPositionEditor";
 
 const TRANSITION_TYPES: { label: string; value: TransitionType }[] = [
@@ -104,6 +107,7 @@ export function SlideEditor() {
   }
 
   const durationInSeconds = currentSlide.duration / 30;
+  const clipDuration = clipSlideDuration(currentSlide, photos);
 
   const handleDurationChange = (value: number[]) => {
     const newDuration = value[0] * 30; // Convert seconds to frames
@@ -162,13 +166,22 @@ export function SlideEditor() {
   const handleSelectPhoto = (photoId: string) => {
     if (photoPickerSlotIndex !== null) {
       const newPhotoIds = [...currentSlide.photoIds];
-      const label = newPhotoIds[photoPickerSlotIndex]
-        ? "Replace photo"
-        : "Add photo";
-      newPhotoIds[photoPickerSlotIndex] = photoId;
-      recordChange(label, () =>
-        updateSlide(currentSlide.id, { photoIds: newPhotoIds })
-      );
+      const slotIndex = photoPickerSlotIndex;
+      const label = newPhotoIds[slotIndex] ? "Replace media" : "Add media";
+      newPhotoIds[slotIndex] = photoId;
+      const slot = COLLAGE_LAYOUTS.find((l) => l.id === currentSlide.layoutId)
+        ?.slots[slotIndex];
+      recordChange(label, () => {
+        updateSlide(currentSlide.id, { photoIds: newPhotoIds });
+        updateSlotCrop(currentSlide.id, slotIndex, {
+          ...(slot
+            ? getInitialSlotCrop(photos[photoId], slot)
+            : DEFAULT_SLOT_CROP),
+          muted: undefined,
+          trimEnd: undefined,
+          trimStart: undefined,
+        });
+      });
     }
     setPhotoPickerOpen(false);
     setPhotoPickerSlotIndex(null);
@@ -303,7 +316,7 @@ export function SlideEditor() {
 
       {/* Photo Selection */}
       <div className="space-y-2">
-        <Label>Photos</Label>
+        <Label>Media</Label>
         <div
           className={
             currentSlide.photoIds.length === 1 ? "" : "grid grid-cols-2 gap-2"
@@ -345,6 +358,7 @@ export function SlideEditor() {
                         onClick={() => handleOpenPhotoPicker(index)}
                         src={photo.thumbnail}
                       />
+                      <VideoBadge photo={photo} />
                       {currentSlide.photoIds.length > 1 && (
                         <>
                           <button
@@ -424,12 +438,20 @@ export function SlideEditor() {
                     )}
                   </div>
                 )}
+                {isVideo(photo) && (
+                  <ClipControls
+                    crop={cropConfig}
+                    photo={photo}
+                    slideId={currentSlide.id}
+                    slotIndex={index}
+                  />
+                )}
               </div>
             );
           })}
         </div>
         <p className="text-muted-foreground text-xs">
-          Click to change photos, drag to reorder
+          Click to change media, drag to reorder
         </p>
       </div>
 
@@ -441,17 +463,26 @@ export function SlideEditor() {
             {durationInSeconds.toFixed(1)}s
           </span>
         </div>
-        <Slider
-          max={10}
-          min={1}
-          onPointerDown={() => beginPointerGesture("Change duration")}
-          onValueChange={handleDurationChange}
-          step={0.5}
-          value={[durationInSeconds]}
-        />
-        <p className="text-muted-foreground text-xs">
-          1 to 10 seconds per slide
-        </p>
+        {clipDuration === null ? (
+          <>
+            <Slider
+              max={10}
+              min={1}
+              onPointerDown={() => beginPointerGesture("Change duration")}
+              onValueChange={handleDurationChange}
+              step={0.5}
+              value={[durationInSeconds]}
+            />
+            <p className="text-muted-foreground text-xs">
+              1 to 10 seconds per slide
+            </p>
+          </>
+        ) : (
+          <p className="text-muted-foreground text-xs">
+            The slide plays the whole trimmed clip. Trim the clip to change its
+            length.
+          </p>
+        )}
       </div>
 
       {/* Transition Control */}
@@ -508,8 +539,10 @@ export function SlideEditor() {
       <Dialog onOpenChange={setPhotoPickerOpen} open={photoPickerOpen}>
         <DialogContent className="max-h-[80vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Select Photo</DialogTitle>
-            <DialogDescription>Choose a photo for this slot</DialogDescription>
+            <DialogTitle>Select Media</DialogTitle>
+            <DialogDescription>
+              Choose a photo or video for this slot
+            </DialogDescription>
           </DialogHeader>
           <div className="mt-4 grid grid-cols-4 gap-4">
             {photoList.map((photo) => (
@@ -526,12 +559,13 @@ export function SlideEditor() {
                   className="h-full w-full object-cover"
                   src={photo.thumbnail}
                 />
+                <VideoBadge photo={photo} />
               </div>
             ))}
           </div>
           {photoList.length === 0 && (
             <div className="text-muted-foreground py-8 text-center text-sm">
-              No photos available
+              No media available
             </div>
           )}
         </DialogContent>
