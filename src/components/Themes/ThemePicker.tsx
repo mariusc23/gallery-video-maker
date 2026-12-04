@@ -124,5 +124,6 @@ function themeSummary(theme: Theme): string {
   const length = theme.beatsPerSlide
     ? `${(theme.slideDuration / 30).toFixed(1)} s or ${theme.beatsPerSlide} beats`
     : `${(theme.slideDuration / 30).toFixed(1)} s`;
-  return `${length} · ${theme.transitionTypes.join(", ")} · ${theme.motion} motion`;
+  const motion = theme.motion === "none" ? "no" : theme.motion;
+  return `${length} · ${theme.transitionTypes.join(", ")} · ${motion} motion`;
 }
