@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { TransitionConfig, TransitionType } from "@/types";
 
+import { BatchCaptionControls } from "@/components/Captions/BatchCaptionControls";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,7 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
-import { COLLAGE_LAYOUTS } from "@/data/layouts";
+import { layoutsForAspect } from "@/data/layouts";
 import { recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
@@ -49,6 +50,7 @@ export function BatchEditPanel() {
   const batchChangeLayout = useGalleryStore((state) => state.batchChangeLayout);
   const deleteSlides = useGalleryStore((state) => state.deleteSlides);
   const clearSelection = useGalleryStore((state) => state.clearSelection);
+  const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
 
   const [duration, setDuration] = useState<null | number>(null);
   const [transition, setTransition] = useState<null | TransitionType>(null);
@@ -111,7 +113,7 @@ export function BatchEditPanel() {
             <SelectValue placeholder="Leave unchanged" />
           </SelectTrigger>
           <SelectContent>
-            {COLLAGE_LAYOUTS.map((layout) => (
+            {layoutsForAspect(aspectRatio).map((layout) => (
               <SelectItem key={layout.id} value={layout.id}>
                 {layout.name} ({layout.photoCount}{" "}
                 {layout.photoCount === 1 ? "photo" : "photos"})
@@ -167,6 +169,8 @@ export function BatchEditPanel() {
           </SelectContent>
         </Select>
       </div>
+
+      <BatchCaptionControls />
 
       {/* Action Buttons */}
       <div className="flex gap-2">

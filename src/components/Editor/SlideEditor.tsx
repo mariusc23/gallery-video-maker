@@ -10,6 +10,7 @@ import { useState } from "react";
 
 import type { SlotCropConfig, TransitionType } from "@/types";
 
+import { CaptionEditor } from "@/components/Captions/CaptionEditor";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -38,7 +39,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
-import { COLLAGE_LAYOUTS } from "@/data/layouts";
+import {
+  COLLAGE_LAYOUTS,
+  isTitleSlide,
+  layoutsForAspect,
+} from "@/data/layouts";
 import { cn } from "@/lib/utils";
 import { beginPointerGesture, recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
@@ -69,6 +74,7 @@ export function SlideEditor() {
   const updateSlotCrop = useGalleryStore((state) => state.updateSlotCrop);
   const deleteSlides = useGalleryStore((state) => state.deleteSlides);
   const photos = useGalleryStore((state) => state.photos);
+  const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
   const currentSlide = slides.find((s) => s.id === currentSlideId);
 
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
@@ -280,6 +286,7 @@ export function SlideEditor() {
   };
 
   const layout = COLLAGE_LAYOUTS.find((l) => l.id === currentSlide.layoutId);
+  const isTitle = isTitleSlide(currentSlide);
 
   return (
     <div className="space-y-6 p-6">
@@ -291,7 +298,7 @@ export function SlideEditor() {
       </div>
 
       {/* Layout Control */}
-      <div className="space-y-2">
+      <div className={cn("space-y-2", isTitle && "hidden")}>
         <Label>Layout</Label>
         <Select
           onValueChange={handleLayoutChange}
@@ -301,7 +308,7 @@ export function SlideEditor() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {COLLAGE_LAYOUTS.map((layout) => (
+            {layoutsForAspect(aspectRatio).map((layout) => (
               <SelectItem key={layout.id} value={layout.id}>
                 {layout.name} ({layout.photoCount}{" "}
                 {layout.photoCount === 1 ? "photo" : "photos"})
@@ -315,7 +322,7 @@ export function SlideEditor() {
       </div>
 
       {/* Photo Selection */}
-      <div className="space-y-2">
+      <div className={cn("space-y-2", isTitle && "hidden")}>
         <Label>Media</Label>
         <div
           className={
@@ -454,6 +461,8 @@ export function SlideEditor() {
           Click to change media, drag to reorder
         </p>
       </div>
+
+      <CaptionEditor slide={currentSlide} />
 
       {/* Duration Control */}
       <div className="space-y-2">
