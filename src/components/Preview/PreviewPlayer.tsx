@@ -6,6 +6,8 @@ import { useEffect, useRef } from "react";
 import { VideoComposition } from "@/remotion/VideoComposition";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
+import { usePlayerBridge } from "./playerBridge";
+
 export function PreviewPlayer({
   durationInFrames,
 }: {
@@ -13,6 +15,7 @@ export function PreviewPlayer({
 }) {
   const playheadFrame = useGalleryStore((state) => state.playheadFrame);
   const playerRef = useRef<PlayerRef>(null);
+  usePlayerBridge(playerRef);
 
   useEffect(() => {
     playerRef.current?.seekTo(playheadFrame);
