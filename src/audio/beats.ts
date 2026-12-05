@@ -17,10 +17,12 @@ export function fitSlidesToBeats(
   const sorted = [...beats].sort((a, b) => a - b);
   const interval = medianInterval(sorted);
   const beatAt = (index: number): null | number => {
-    if (index < sorted.length) return sorted[index];
+    if (index >= 0 && index < sorted.length) return sorted[index];
     if (interval === null) return null;
+    if (index < 0) return sorted[0] + index * interval;
     return sorted[sorted.length - 1] + (index - sorted.length + 1) * interval;
   };
+  const firstIndex = interval === null ? 0 : -Math.floor(sorted[0] / interval);
 
   let startFrame = 0;
   let changed = false;
@@ -34,7 +36,7 @@ export function fitSlidesToBeats(
       return slide;
     }
 
-    let index = 0;
+    let index = firstIndex;
     for (
       let beat = beatAt(index);
       beat !== null && beat * BASE_FPS <= startFrame + 0.5;

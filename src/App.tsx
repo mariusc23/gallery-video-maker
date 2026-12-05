@@ -22,6 +22,7 @@ import { TimelineSidebar } from "@/components/Timeline/TimelineSidebar";
 import { startAutosave } from "@/project/autosave";
 import { saveProject } from "@/project/saveProject";
 import { PROJECT_FILE_EXTENSION } from "@/project/types";
+import { hasContent } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { isMediaFile } from "@/utils/videoUtils";
 
@@ -65,8 +66,7 @@ function App() {
   }, []);
 
   const handleLoadProject = useCallback(() => {
-    const hasPhotos = Object.keys(useGalleryStore.getState().photos).length > 0;
-    if (hasPhotos) {
+    if (hasContent(useGalleryStore.getState())) {
       setIsLoadConfirmOpen(true);
     } else {
       setIsLoadDialogOpen(true);

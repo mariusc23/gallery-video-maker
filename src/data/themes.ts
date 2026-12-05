@@ -90,6 +90,7 @@ export const THEMES: Theme[] = [
     backgroundColor: "#fff7ed",
     beatsPerSlide: 4,
     captionStyle: {
+      background: true,
       color: "#1f2937",
       fontFamily: "'Trebuchet MS', 'Avenir Next', system-ui, sans-serif",
       scale: 1.1,

@@ -16,6 +16,7 @@ import {
   endGesture,
   type GalleryDocument,
   HISTORY_LIMIT,
+  mediaInHistory,
   MERGE_WINDOW_MS,
   pickDocument,
   recordChange,
@@ -370,6 +371,14 @@ describe("selection and playhead", () => {
 });
 
 describe("photo memory", () => {
+  it("lists removed media while undo or redo can bring them back", () => {
+    gallery().removePhotos(["p1"]);
+    expect(mediaInHistory().photoIds.has("p1")).toBe(true);
+
+    replaceDocument({ photos: { p2: gallery().photos.p2 }, slides: [] });
+    expect(mediaInHistory().photoIds.size).toBe(0);
+  });
+
   it("keeps a removed photo usable while undo can bring it back", () => {
     const photo = gallery().photos.p1;
     gallery().removePhotos(["p1"]);

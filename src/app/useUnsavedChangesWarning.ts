@@ -1,12 +1,14 @@
 import { useEffect } from "react";
 
 import { useDocumentStore } from "@/project/documentStore";
+import { hasContent } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 export function hasUnprotectedChanges(): boolean {
   const { isAutosaveCurrent, isDirty } = useDocumentStore.getState();
-  const hasPhotos = Object.keys(useGalleryStore.getState().photos).length > 0;
-  return hasPhotos && isDirty && !isAutosaveCurrent;
+  return (
+    hasContent(useGalleryStore.getState()) && isDirty && !isAutosaveCurrent
+  );
 }
 
 export function useUnsavedChangesWarning(): void {

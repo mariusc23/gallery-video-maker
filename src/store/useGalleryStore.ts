@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import type {
   AudioTrack,
+  CaptionStyle,
   Photo,
   ProjectSettings,
   Slide,
@@ -505,9 +506,8 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
     },
 
     fitSlidesToBeats: (beatsPerSlide, slideIds) => {
-      const track = get().audioTracks.find((t) => (t.beats?.length ?? 0) > 0);
-      if (!track) return;
-      const beats = timelineBeats(track);
+      const beats = get().audioTracks.flatMap(timelineBeats);
+      if (beats.length === 0) return;
       recordChange("Fit slides to beats", () =>
         set((state) => ({
           slides: fitSlidesToBeats(
@@ -802,7 +802,7 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
       recordChange(
         "Change project settings",
         () => set((state) => ({ settings: { ...state.settings, ...updates } })),
-        { mergeKey: `settings:${Object.keys(updates).sort().join(",")}` }
+        { mergeKey: settingsMergeKey(get().settings, updates) }
       );
     },
 
@@ -852,3 +852,19 @@ export const useGalleryStore = create<GalleryStore>((setState, get) => {
 });
 
 connectHistory(useGalleryStore);
+
+// Each caption style field gets its own key, so that one undo step does not
+// revert two different edits of the style.
+function settingsMergeKey(
+  settings: ProjectSettings,
+  updates: Partial<ProjectSettings>
+): string {
+  const names = Object.keys(updates).flatMap((name) => {
+    if (name !== "captionStyle" || !updates.captionStyle) return [name];
+    const style = updates.captionStyle;
+    return (Object.keys(style) as (keyof CaptionStyle)[])
+      .filter((key) => style[key] !== settings.captionStyle[key])
+      .map((key) => `captionStyle.${key}`);
+  });
+  return `settings:${names.sort().join(",")}`;
+}

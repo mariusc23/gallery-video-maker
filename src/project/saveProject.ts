@@ -1,4 +1,4 @@
-import { pickDocument } from "@/store/history";
+import { hasContent, pickDocument } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 import {
@@ -19,9 +19,8 @@ import { PROJECT_FILE_EXTENSION } from "./types";
 
 export async function saveProject({ saveAs }: { saveAs: boolean }) {
   const saved = pickDocument(useGalleryStore.getState());
-  const { photos } = saved;
   const document = useDocumentStore.getState();
-  if (Object.keys(photos).length === 0) return;
+  if (!hasContent(saved)) return;
   if (document.saveStatus.state === "saving") return;
 
   const setStatus = (saveStatus: SaveStatus) =>

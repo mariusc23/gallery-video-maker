@@ -45,6 +45,13 @@ describe("fitSlidesToBeats", () => {
     expect(fitted.map((slide) => slide.duration)).toEqual([60, 60, 60]);
   });
 
+  it("keeps the same tempo before the first beat", () => {
+    const slides = ["p1", "p2"].map((id) => makeSlide(id, [id]));
+    const beats = beatsEvery(0.5, 20).map((beat) => beat + 20);
+    const fitted = fitSlidesToBeats(slides, photos, beats, 4);
+    expect(fitted.map((slide) => slide.duration)).toEqual([60, 60]);
+  });
+
   it("leaves slides past the beats alone when the tempo is unknown", () => {
     const slides = ["p1", "p2"].map((id) => makeSlide(id, [id]));
     const fitted = fitSlidesToBeats(slides, photos, [1, 1, 1], 1);

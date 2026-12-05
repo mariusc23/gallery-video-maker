@@ -18,12 +18,16 @@ export interface SlideTime {
 }
 
 export class CanvasRenderer {
+  get backgroundColor(): string {
+    return this.look.backgroundColor;
+  }
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private height: number;
   private imageCache: Map<string, HTMLImageElement> = new Map();
   private look: SlideLook;
   private slotSources: Map<string, FrameSource> = new Map();
+
   private width: number;
 
   constructor(

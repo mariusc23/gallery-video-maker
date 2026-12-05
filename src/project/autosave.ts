@@ -1,6 +1,10 @@
 import type { AudioTrack, Photo, ProjectSettings, Slide } from "@/types";
 
-import { documentChanged, replaceDocument } from "@/store/history";
+import {
+  documentChanged,
+  mediaInHistory,
+  replaceDocument,
+} from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 import type { SerializedAudioTrack, SerializedPhoto } from "./types";
@@ -64,7 +68,7 @@ export async function startAutosave({ fresh }: { fresh: boolean }) {
   const session = await claimSession(sessionsDir, fresh);
   sessionStorage.setItem(SESSION_ID_KEY, session.id);
 
-  if (session.data && session.data.photos.length > 0) {
+  if (session.data && hasSessionContent(session.data)) {
     await restoreSession(session);
   }
   await pruneSessions(sessionsDir, session.id);
@@ -83,7 +87,7 @@ async function claimSession(
     const sessions = await listSessions(sessionsDir);
     candidates.push(
       ...sessions
-        .filter(({ data }) => data.photos.length > 0)
+        .filter(({ data }) => hasSessionContent(data))
         .sort((a, b) => b.data.savedAt - a.data.savedAt)
         .map(({ id }) => id)
     );
@@ -113,6 +117,14 @@ function emptySession(): SessionFile {
   };
 }
 
+function hasSessionContent(data: SessionFile): boolean {
+  return (
+    data.photos.length > 0 ||
+    data.slides.length > 0 ||
+    (data.audioTracks?.length ?? 0) > 0
+  );
+}
+
 async function heldLockNames(): Promise<Set<string>> {
   const { held = [] } = await navigator.locks.query();
   return new Set(held.map((lock) => lock.name ?? ""));
@@ -140,7 +152,7 @@ async function pruneSessions(
     .filter(({ id }) => id !== ownId && !held.has(LOCK_PREFIX + id))
     .sort((a, b) => b.data.savedAt - a.data.savedAt);
   const kept = orphans
-    .filter(({ data }) => data.photos.length > 0)
+    .filter(({ data }) => hasSessionContent(data))
     .slice(0, MAX_KEPT_SESSIONS);
   for (const { id } of orphans) {
     if (kept.some((session) => session.id === id)) continue;
@@ -247,8 +259,9 @@ async function watchSession({ dir, id }: ClaimedSession): Promise<void> {
       await writeFile(photosDir, photo.id, photo.file);
       writtenPhotoIds.add(photo.id);
     }
+    const inHistory = mediaInHistory();
     for (const photoId of [...writtenPhotoIds]) {
-      if (photos[photoId]) continue;
+      if (photos[photoId] || inHistory.photoIds.has(photoId)) continue;
       await photosDir.removeEntry(photoId).catch(() => {});
       writtenPhotoIds.delete(photoId);
     }
@@ -258,7 +271,12 @@ async function watchSession({ dir, id }: ClaimedSession): Promise<void> {
       writtenAudioIds.add(track.id);
     }
     for (const trackId of [...writtenAudioIds]) {
-      if (audioTracks.some((track) => track.id === trackId)) continue;
+      if (
+        audioTracks.some((track) => track.id === trackId) ||
+        inHistory.trackIds.has(trackId)
+      ) {
+        continue;
+      }
       await audioDir.removeEntry(trackId).catch(() => {});
       writtenAudioIds.delete(trackId);
     }

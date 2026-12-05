@@ -17,6 +17,10 @@ export function FitToBeatsControl() {
   const beatTrack = useGalleryStore((state) =>
     state.audioTracks.find((track) => (track.beats?.length ?? 0) > 0)
   );
+  const beatTrackCount = useGalleryStore(
+    (state) =>
+      state.audioTracks.filter((track) => (track.beats?.length ?? 0) > 0).length
+  );
   const slideCount = useGalleryStore((state) => state.slides.length);
   const selectedSlideIds = useGalleryStore((state) => state.selectedSlideIds);
   const fitSlidesToBeats = useGalleryStore((state) => state.fitSlidesToBeats);
@@ -25,9 +29,11 @@ export function FitToBeatsControl() {
     <div className="space-y-2 rounded-md border p-3">
       <div className="text-sm font-medium">Fit slides to beats</div>
       <p className="text-muted-foreground text-xs">
-        {beatTrack
-          ? `Uses the beats of ${beatTrack.name}${beatTrack.bpm ? ` (${beatTrack.bpm} BPM)` : ""}. Clip slides keep their length.`
-          : "Detect the beats of a track first."}
+        {beatTrackCount > 1
+          ? "Uses the beats of all songs. Clip slides keep their length."
+          : beatTrack
+            ? `Uses the beats of ${beatTrack.name}${beatTrack.bpm ? ` (${beatTrack.bpm} BPM)` : ""}. Clip slides keep their length.`
+            : "Detect the beats of a track first."}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Select

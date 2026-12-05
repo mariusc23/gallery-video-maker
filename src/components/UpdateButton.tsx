@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useDocumentStore } from "@/project/documentStore";
+import { hasContent } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 export function UpdateButton() {
@@ -22,9 +23,7 @@ export function UpdateButton() {
     needRefresh: [needRefresh],
     updateServiceWorker,
   } = useRegisterSW();
-  const hasWork = useGalleryStore(
-    (state) => Object.keys(state.photos).length > 0
-  );
+  const hasWork = useGalleryStore(hasContent);
   const isAutosaveCurrent = useDocumentStore(
     (state) => state.isAutosaveCurrent
   );

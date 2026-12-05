@@ -47,16 +47,15 @@ describe("adaptSlidesToAspect", () => {
     expect(adapted.slotCrops?.[0].offsetX).toBe(-0.6);
   });
 
-  it("re-centres photos on their faces and keeps fit and motion", () => {
-    const motion = {
-      end: { offsetX: 0, offsetY: 0, scale: 1.2 },
-      start: { offsetX: 0, offsetY: 0, scale: 1 },
-    };
+  it("re-centres photos on their faces and moves their motion along", () => {
     const slide = {
       ...makeSlide("a", ["face"]),
       slotCrops: [
         {
-          motion,
+          motion: {
+            end: { offsetX: 0, offsetY: 0, scale: 1.2 },
+            start: { offsetX: 0, offsetY: 0, scale: 1 },
+          },
           muted: true,
           objectFit: "cover" as const,
           offsetX: 0,
@@ -65,11 +64,12 @@ describe("adaptSlidesToAspect", () => {
       ],
     };
     const [adapted] = adaptSlidesToAspect([slide], photos, "9:16");
-    expect(adapted.slotCrops?.[0]).toMatchObject({
-      motion,
-      muted: true,
-      objectFit: "cover",
+    const crop = adapted.slotCrops![0];
+    expect(crop).toMatchObject({ muted: true, objectFit: "cover" });
+    expect(crop.offsetX).toBeCloseTo(1);
+    expect(crop.motion).toEqual({
+      end: { offsetX: crop.offsetX, offsetY: 0, scale: 1.2 },
+      start: { offsetX: crop.offsetX, offsetY: 0, scale: 1 },
     });
-    expect(adapted.slotCrops?.[0].offsetX).toBeCloseTo(1);
   });
 });

@@ -55,6 +55,7 @@ import {
   getSlotCropConfig,
   slotAspectRatio,
 } from "@/utils/cropUtils";
+import { moveMotion } from "@/utils/motionPresets";
 
 import { VideoBadge } from "../MediaLibrary/VideoBadge";
 import { BatchEditPanel } from "./BatchEditPanel";
@@ -182,16 +183,27 @@ export function SlideEditor() {
       newPhotoIds[slotIndex] = photoId;
       const slot = COLLAGE_LAYOUTS.find((l) => l.id === currentSlide.layoutId)
         ?.slots[slotIndex];
+      const photo = photos[photoId];
+      const crop = slot
+        ? getInitialSlotCrop(photo, slot, frameAspect(aspectRatio))
+        : DEFAULT_SLOT_CROP;
+      const previous = getSlotCropConfig(currentSlide.slotCrops, slotIndex);
+      const motion =
+        previous.motion && !isVideo(photo)
+          ? moveMotion(
+              previous.motion,
+              {
+                crop: previous,
+                photo: photos[currentSlide.photoIds[slotIndex]],
+              },
+              { crop, photo }
+            )
+          : undefined;
       recordChange(label, () => {
         updateSlide(currentSlide.id, { photoIds: newPhotoIds });
         updateSlotCrop(currentSlide.id, slotIndex, {
-          ...(slot
-            ? getInitialSlotCrop(
-                photos[photoId],
-                slot,
-                frameAspect(aspectRatio)
-              )
-            : DEFAULT_SLOT_CROP),
+          ...crop,
+          motion,
           muted: undefined,
           trimEnd: undefined,
           trimStart: undefined,
@@ -206,7 +218,10 @@ export function SlideEditor() {
     const newPhotoIds = [...currentSlide.photoIds];
     newPhotoIds[slotIndex] = "";
     recordChange("Remove photo from slide", () => {
-      updateSlotCrop(currentSlide.id, slotIndex, DEFAULT_SLOT_CROP);
+      updateSlotCrop(currentSlide.id, slotIndex, {
+        ...DEFAULT_SLOT_CROP,
+        motion: undefined,
+      });
       updateSlide(currentSlide.id, { photoIds: newPhotoIds });
     });
   };

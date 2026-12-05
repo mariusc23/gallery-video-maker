@@ -4,6 +4,7 @@ import { COLLAGE_LAYOUTS, frameAspect, layoutsForAspect } from "@/data/layouts";
 import { DEFAULT_SLOT_CROP } from "@/types";
 
 import { getInitialSlotCrop } from "./cropUtils";
+import { moveMotion } from "./motionPresets";
 
 const COUNTERPARTS: [string, string][] = [
   ["split-horizontal", "split-vertical"],
@@ -44,7 +45,14 @@ export function adaptSlidesToAspect(
           slot,
           frameAspect(aspectRatio)
         );
-        return { ...crop, offsetX, offsetY };
+        const adapted = { ...crop, offsetX, offsetY };
+        if (!crop.motion) return adapted;
+        const motion = moveMotion(
+          crop.motion,
+          { crop, photo },
+          { crop: adapted, photo }
+        );
+        return { ...adapted, motion };
       }),
     };
   });

@@ -2,9 +2,9 @@ import { create, type StoreApi } from "zustand";
 
 import type { AudioTrack, Photo, ProjectSettings, Slide } from "@/types";
 
-import { DEFAULT_PROJECT_SETTINGS } from "@/types";
 import { normalizeSlides } from "@/utils/clipTiming";
 import { revokePhotoUrls } from "@/utils/photoUtils";
+import { resolveSettings } from "@/utils/projectSettings";
 
 import type { GalleryStore } from "./useGalleryStore";
 
@@ -102,6 +102,30 @@ export function endGesture(): void {
   commit(undefined);
 }
 
+export function hasContent(
+  document: Pick<GalleryDocument, "audioTracks" | "photos" | "slides">
+): boolean {
+  return (
+    document.slides.length > 0 ||
+    document.audioTracks.length > 0 ||
+    Object.keys(document.photos).length > 0
+  );
+}
+
+export function mediaInHistory(): {
+  photoIds: Set<string>;
+  trackIds: Set<string>;
+} {
+  const documents = [...documentsIn(past), ...documentsIn(future)];
+  if (pending) documents.push(pending.before);
+  return {
+    photoIds: new Set(documents.flatMap((doc) => Object.keys(doc.photos))),
+    trackIds: new Set(
+      documents.flatMap((doc) => doc.audioTracks.map((track) => track.id))
+    ),
+  };
+}
+
 export function pickDocument(state: GalleryDocument): GalleryDocument {
   const { audioTracks, photos, settings, slides } = state;
   return { audioTracks, photos, settings, slides };
@@ -135,7 +159,7 @@ export function replaceDocument(input: GalleryDocumentInput): void {
   const document: GalleryDocument = {
     audioTracks: input.audioTracks ?? [],
     photos: input.photos,
-    settings: { ...DEFAULT_PROJECT_SETTINGS, ...input.settings },
+    settings: resolveSettings(input.settings),
     slides: input.slides,
   };
   const dropped = [

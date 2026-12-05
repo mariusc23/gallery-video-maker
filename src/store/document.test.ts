@@ -51,6 +51,19 @@ describe("project document", () => {
     expect(gallery().settings.aspectRatio).toBe("1:1");
   });
 
+  it("makes separate undo steps for different caption style fields", () => {
+    const style = gallery().settings.captionStyle;
+    gallery().updateSettings({ captionStyle: { ...style, shadow: false } });
+    gallery().updateSettings({
+      captionStyle: { ...gallery().settings.captionStyle, background: true },
+    });
+    undo();
+    expect(gallery().settings.captionStyle).toEqual({
+      ...style,
+      shadow: false,
+    });
+  });
+
   it("undoes and redoes an audio track change", () => {
     const track = makeAudioTrack("a1");
     recordChange("Add music", () =>

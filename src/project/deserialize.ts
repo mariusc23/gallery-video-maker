@@ -3,7 +3,7 @@ import { strFromU8, unzip } from "fflate";
 import type { GalleryDocument } from "@/store/history";
 import type { AudioTrack, Photo } from "@/types";
 
-import { DEFAULT_PROJECT_SETTINGS } from "@/types";
+import { finiteOr, resolveSettings } from "@/utils/projectSettings";
 
 import type {
   ProjectFile,
@@ -62,14 +62,16 @@ export async function deserializeProject(
           });
         }
 
-        const audioTracks = (projectData.audioTracks ?? []).map((track) =>
-          reconstructAudioTrack(track, files)
-        );
+        const audioTracks = (projectData.audioTracks ?? []).flatMap((track) => {
+          const audioTrack = reconstructAudioTrack(track, files);
+          if (!audioTrack) console.warn(`Missing audio file for ${track.id}`);
+          return audioTrack ? [audioTrack] : [];
+        });
 
         resolve({
           audioTracks,
           photos,
-          settings: { ...DEFAULT_PROJECT_SETTINGS, ...projectData.settings },
+          settings: resolveSettings(projectData.settings),
           slides: projectData.slides,
         });
       } catch (error) {
@@ -83,21 +85,25 @@ export function restoreAudioTrack(
   serialized: SerializedAudioTrack,
   file: File
 ): AudioTrack {
+  const duration = finiteOr(serialized.duration, 0);
   return {
-    beats: serialized.beats,
+    beats: Array.isArray(serialized.beats) ? serialized.beats : undefined,
     bpm: serialized.bpm,
-    duckUnderClips: serialized.duckUnderClips,
-    duration: serialized.duration,
-    fadeIn: serialized.fadeIn,
-    fadeOut: serialized.fadeOut,
+    duckUnderClips: serialized.duckUnderClips !== false,
+    duration,
+    fadeIn: finiteOr(serialized.fadeIn, 0),
+    fadeOut: finiteOr(serialized.fadeOut, 0),
     file,
     id: serialized.id,
     name: serialized.name,
-    startTime: serialized.startTime,
-    trimEnd: serialized.trimEnd,
-    trimStart: serialized.trimStart,
+    startTime: finiteOr(serialized.startTime, 0),
+    trimEnd:
+      serialized.trimEnd === undefined
+        ? undefined
+        : finiteOr(serialized.trimEnd, duration),
+    trimStart: finiteOr(serialized.trimStart, 0),
     url: URL.createObjectURL(file),
-    volume: serialized.volume,
+    volume: finiteOr(serialized.volume, 1),
   };
 }
 
@@ -136,11 +142,11 @@ export function validateProjectFile(data: unknown): data is ProjectFile {
 function reconstructAudioTrack(
   serialized: SerializedAudioTrack,
   files: Record<string, Uint8Array>
-): AudioTrack {
+): AudioTrack | null {
   const key = Object.keys(files).find((name) =>
     name.startsWith(`audio/${serialized.id}.`)
   );
-  if (!key) throw new Error(`Missing audio file for ${serialized.id}`);
+  if (!key) return null;
   const file = new File(
     [files[key].buffer as ArrayBuffer],
     serialized.fileName,

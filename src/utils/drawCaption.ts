@@ -13,10 +13,22 @@ import {
 export type CaptionContext =
   CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
+const DARK_BOX = "rgba(0, 0, 0, 0.45)";
+const LIGHT_BOX = "rgba(255, 255, 255, 0.75)";
+
 export type SlideLook = Pick<
   ProjectSettings,
   "backgroundColor" | "captionStyle"
 >;
+
+// The box must contrast with the text, so dark text gets a light box.
+export function captionBoxColor(textColor: string): string {
+  const rgb = parseHexColor(textColor);
+  if (!rgb) return DARK_BOX;
+  const [red, green, blue] = rgb.map((channel) => channel / 255);
+  const brightness = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  return brightness < 0.5 ? LIGHT_BOX : DARK_BOX;
+}
 
 export function drawCaptionLayout(
   ctx: CaptionContext,
@@ -30,7 +42,7 @@ export function drawCaptionLayout(
 
   if (background) {
     const { height, width, x, y } = layout.box;
-    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.fillStyle = captionBoxColor(color);
     ctx.beginPath();
     ctx.roundRect(x, y, width, height, layout.boxRadius);
     ctx.fill();
@@ -91,4 +103,14 @@ export function resolveCaptionStyle(
 
 export function slideBackground(slide: Slide, look: SlideLook): string {
   return slide.backgroundColor ?? look.backgroundColor;
+}
+
+function parseHexColor(color: string): null | number[] {
+  const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
+  if (!match) return null;
+  const hex =
+    match[1].length === 3
+      ? [...match[1]].map((digit) => digit + digit).join("")
+      : match[1];
+  return [0, 2, 4].map((start) => parseInt(hex.slice(start, start + 2), 16));
 }

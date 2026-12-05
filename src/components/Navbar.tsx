@@ -16,6 +16,7 @@ import { Progress } from "@/components/ui/progress";
 import { UpdateButton } from "@/components/UpdateButton";
 import { documentDisplayName, useDocumentStore } from "@/project/documentStore";
 import { redo, undo, useHistoryStore } from "@/store/history";
+import { hasContent } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 interface NavbarProps {
@@ -34,9 +35,8 @@ export function Navbar({
   onSaveProject,
 }: NavbarProps) {
   const uploadProgress = useGalleryStore((state) => state.uploadProgress);
-  const photos = useGalleryStore((state) => state.photos);
   const musicCount = useGalleryStore((state) => state.audioTracks.length);
-  const canSave = Object.keys(photos).length > 0;
+  const canSave = useGalleryStore(hasContent);
   const fileName = useDocumentStore((state) => state.fileName);
   const isDirty = useDocumentStore((state) => state.isDirty);
   const saveStatus = useDocumentStore((state) => state.saveStatus);

@@ -20,7 +20,7 @@ export interface AudioTrack {
 export type CaptionPosition = "bottom" | "center" | "top";
 
 export interface CaptionStyle {
-  background?: boolean; // dark box behind the text
+  background?: boolean; // box behind the text
   color: string;
   fontFamily: string;
   scale: number; // 1 = default size

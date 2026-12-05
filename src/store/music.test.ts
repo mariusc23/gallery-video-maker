@@ -40,13 +40,14 @@ describe("music tracks", () => {
 });
 
 describe("fit slides to beats", () => {
-  it("uses the beats of the first track that has them", () => {
+  it("uses the beats of every track", () => {
+    gallery().updateAudioTrack("a1", { beats: [0, 1, 2] });
     gallery().updateAudioTrack("a2", {
       beats: Array.from({ length: 40 }, (_, i) => i * 0.5),
-      startTime: 1,
+      startTime: 3,
     });
     gallery().fitSlidesToBeats(2);
-    expect(gallery().slides.map((slide) => slide.duration)).toEqual([45, 30]);
+    expect(gallery().slides.map((slide) => slide.duration)).toEqual([60, 45]);
     expect(useHistoryStore.getState().undoLabel).toBe("Fit slides to beats");
   });
 

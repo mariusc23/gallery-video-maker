@@ -72,7 +72,11 @@ export function applyTheme(
     settings: {
       ...settings,
       backgroundColor: theme.backgroundColor,
-      captionStyle: { ...settings.captionStyle, ...theme.captionStyle },
+      captionStyle: {
+        ...settings.captionStyle,
+        background: false,
+        ...theme.captionStyle,
+      },
       themeId: theme.id,
     },
     slides,

@@ -45,7 +45,7 @@ const transitions: Record<TransitionType, TransitionFunction> = {
     );
 
     // Clear
-    ctx.fillStyle = "#000000";
+    ctx.fillStyle = renderer.backgroundColor;
     ctx.fillRect(0, 0, width, height);
 
     if (!supportsFilter) {
@@ -129,7 +129,7 @@ const transitions: Record<TransitionType, TransitionFunction> = {
     );
 
     // Clear
-    ctx.fillStyle = "#000000";
+    ctx.fillStyle = renderer.backgroundColor;
     ctx.fillRect(0, 0, width, height);
 
     // Outgoing with slight zoom
@@ -187,7 +187,7 @@ const transitions: Record<TransitionType, TransitionFunction> = {
     );
 
     // Clear
-    ctx.fillStyle = "#000000";
+    ctx.fillStyle = renderer.backgroundColor;
     ctx.fillRect(0, 0, width, height);
 
     // Outgoing rotates out
@@ -234,7 +234,7 @@ const transitions: Record<TransitionType, TransitionFunction> = {
     );
 
     // Clear
-    ctx.fillStyle = "#000000";
+    ctx.fillStyle = renderer.backgroundColor;
     ctx.fillRect(0, 0, width, height);
 
     // Outgoing slides left
@@ -268,7 +268,7 @@ const transitions: Record<TransitionType, TransitionFunction> = {
     );
 
     // Clear
-    ctx.fillStyle = "#000000";
+    ctx.fillStyle = renderer.backgroundColor;
     ctx.fillRect(0, 0, width, height);
 
     // Outgoing zooms out and fades
