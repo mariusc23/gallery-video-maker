@@ -37,7 +37,8 @@ export function useExport() {
     async (
       format: ExportFormat,
       resolution: ExportResolution,
-      fps: ExportFps
+      fps: ExportFps,
+      maxBitrate?: number
     ) => {
       if (slides.length === 0) {
         console.error("No slides to export");
@@ -68,6 +69,7 @@ export function useExport() {
         aspectRatio: settings.aspectRatio,
         audioTracks,
         fps,
+        maxBitrate,
         resolution,
         settings,
       };

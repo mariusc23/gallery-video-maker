@@ -26,6 +26,7 @@ import {
 } from "@/utils/arrangeByDate";
 
 import { AnalyzePhotosNotice } from "./AnalyzePhotosNotice";
+import { usePlaceLookup } from "./usePlaceLookup";
 
 interface ArrangeByDateDialogProps {
   onArranged: () => void;
@@ -36,6 +37,40 @@ interface ArrangeByDateDialogProps {
 
 const HOUR = 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
+
+type TitleMode = "day" | "dayAndPlace" | "none" | "place";
+
+const TITLE_MODES: {
+  label: string;
+  needsPlaces: boolean;
+  options: Pick<ArrangeOptions, "titlePerDay" | "titlePerPlace">;
+  value: TitleMode;
+}[] = [
+  {
+    label: "One per day",
+    needsPlaces: false,
+    options: { titlePerDay: true, titlePerPlace: false },
+    value: "day",
+  },
+  {
+    label: "Per day and place",
+    needsPlaces: true,
+    options: { titlePerDay: true, titlePerPlace: true },
+    value: "dayAndPlace",
+  },
+  {
+    label: "Per place",
+    needsPlaces: true,
+    options: { titlePerDay: false, titlePerPlace: true },
+    value: "place",
+  },
+  {
+    label: "None",
+    needsPlaces: false,
+    options: { titlePerDay: false, titlePerPlace: false },
+    value: "none",
+  },
+];
 
 export function ArrangeByDateDialog({
   onArranged,
@@ -52,22 +87,27 @@ export function ArrangeByDateDialog({
   const [options, setOptions] = useState<ArrangeOptions>(
     DEFAULT_ARRANGE_OPTIONS
   );
+  const hasLocations = photoIds.some((id) => photos[id]?.location);
+  const usesPlaces = hasLocations && options.titlePerPlace;
+  const places = usePlaceLookup(usesPlaces);
+  const placeAt = usesPlaces ? places.lookup : undefined;
+  const isLoadingPlaces = usesPlaces && !places.lookup && !places.failed;
 
   const summary = useMemo(() => {
     const slides = arrangeByDate(
       photoIds.map((id) => photos[id]).filter((photo) => photo !== undefined),
       options,
-      { aspectRatio, createId: () => "" }
+      { aspectRatio, createId: () => "", placeAt }
     );
     const titles = slides.filter((slide) => slide.photoIds.length === 0);
     return { slides: slides.length - titles.length, titles: titles.length };
-  }, [aspectRatio, options, photoIds, photos]);
+  }, [aspectRatio, options, photoIds, photos, placeAt]);
 
   const update = (changes: Partial<ArrangeOptions>) =>
     setOptions((current) => ({ ...current, ...changes }));
 
   const arrange = (mode: "append" | "replace") => {
-    arrangePhotosByDate(photoIds, options, mode);
+    arrangePhotosByDate(photoIds, options, mode, placeAt);
     onOpenChange(false);
     onArranged();
   };
@@ -145,16 +185,23 @@ export function ArrangeByDateDialog({
               <Label>Title slides</Label>
               <Select
                 onValueChange={(value) =>
-                  update({ titlePerDay: value === "day" })
+                  update(
+                    TITLE_MODES.find((mode) => mode.value === value)!.options
+                  )
                 }
-                value={options.titlePerDay ? "day" : "none"}
+                value={titleMode(options)}
               >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="day">One per day</SelectItem>
-                  <SelectItem value="none">None</SelectItem>
+                  {TITLE_MODES.filter(
+                    (mode) => hasLocations || !mode.needsPlaces
+                  ).map((mode) => (
+                    <SelectItem key={mode.value} value={mode.value}>
+                      {mode.label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -164,17 +211,25 @@ export function ArrangeByDateDialog({
             {summary.slides} {summary.slides === 1 ? "slide" : "slides"}
             {summary.titles > 0 &&
               ` and ${summary.titles} ${summary.titles === 1 ? "title" : "titles"}`}
+            {isLoadingPlaces && " · Loading place names…"}
+            {usesPlaces &&
+              places.failed &&
+              " · Place names are not available, so titles show dates only"}
           </p>
         </div>
 
         <DialogFooter>
           {hasSlides && (
-            <Button onClick={() => arrange("append")} variant="outline">
+            <Button
+              disabled={isLoadingPlaces}
+              onClick={() => arrange("append")}
+              variant="outline"
+            >
               Add to end
             </Button>
           )}
           <Button
-            disabled={summary.slides === 0}
+            disabled={summary.slides === 0 || isLoadingPlaces}
             onClick={() => arrange("replace")}
           >
             {hasSlides ? "Replace timeline" : "Create slides"}
@@ -183,4 +238,11 @@ export function ArrangeByDateDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+function titleMode(options: ArrangeOptions): TitleMode {
+  if (options.titlePerPlace) {
+    return options.titlePerDay ? "dayAndPlace" : "place";
+  }
+  return options.titlePerDay ? "day" : "none";
 }

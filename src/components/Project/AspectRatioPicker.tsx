@@ -20,14 +20,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ASPECT_OPTIONS, aspectLabel } from "@/data/aspectRatios";
-import { recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
-import { adaptSlidesToAspect } from "@/utils/aspectAdapt";
 
 export function AspectRatioPicker({ className }: { className?: string }) {
   const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
   const hasSlides = useGalleryStore((state) => state.slides.length > 0);
   const updateSettings = useGalleryStore((state) => state.updateSettings);
+  const changeFrame = useGalleryStore((state) => state.changeFrame);
   const [pending, setPending] = useState<AspectRatioId | null>(null);
 
   const handleChange = (value: string) => {
@@ -42,19 +41,8 @@ export function AspectRatioPicker({ className }: { className?: string }) {
 
   const apply = (adapt: boolean) => {
     if (!pending) return;
-    const next = pending;
     setPending(null);
-    recordChange("Change frame", () => {
-      updateSettings({ aspectRatio: next });
-      if (!adapt) return;
-      const { photos, slides, updateSlide } = useGalleryStore.getState();
-      for (const slide of adaptSlidesToAspect(slides, photos, next)) {
-        updateSlide(slide.id, {
-          layoutId: slide.layoutId,
-          slotCrops: slide.slotCrops,
-        });
-      }
-    });
+    changeFrame(pending, adapt);
   };
 
   return (

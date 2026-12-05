@@ -7,6 +7,7 @@ import { useRecentProjectsSync } from "@/app/useRecentProjectsSync";
 import { useShortcuts } from "@/app/useShortcuts";
 import { useUndoShortcuts } from "@/app/useUndoShortcuts";
 import { useUnsavedChangesWarning } from "@/app/useUnsavedChangesWarning";
+import { MakeVideoDialog } from "@/components/Draft/MakeVideoDialog";
 import { SlideEditor } from "@/components/Editor/SlideEditor";
 import { MainLayout } from "@/components/Layout/MainLayout";
 import { MediaLibraryDialog } from "@/components/MediaLibrary/MediaLibraryDialog";
@@ -36,6 +37,7 @@ function App() {
   const [isMediaLibraryOpen, setIsMediaLibraryOpen] = useState(false);
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
   const [isMusicOpen, setIsMusicOpen] = useState(false);
+  const [isMakeVideoOpen, setIsMakeVideoOpen] = useState(false);
   const [isLoadDialogOpen, setIsLoadDialogOpen] = useState(
     launchAction === "open"
   );
@@ -122,6 +124,7 @@ function App() {
       <Navbar
         onExport={() => setIsExportDialogOpen(true)}
         onLoadProject={handleLoadProject}
+        onMakeVideo={() => setIsMakeVideoOpen(true)}
         onOpenMediaLibrary={handleOpenMediaLibrary}
         onOpenMusic={() => setIsMusicOpen(true)}
         onSaveProject={() => handleSaveProject({ saveAs: false })}
@@ -142,6 +145,9 @@ function App() {
         open={isMediaLibraryOpen}
       />
       <MusicDialog onOpenChange={setIsMusicOpen} open={isMusicOpen} />
+      {isMakeVideoOpen && (
+        <MakeVideoDialog onOpenChange={setIsMakeVideoOpen} open />
+      )}
       {isExportDialogOpen && (
         <Suspense>
           <ExportDialog onOpenChange={setIsExportDialogOpen} open />

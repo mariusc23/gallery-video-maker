@@ -1,15 +1,32 @@
-import type { CollageLayout, Photo, Slide, SlotCropConfig } from "@/types";
+import type {
+  CollageLayout,
+  Photo,
+  ProjectSettings,
+  Slide,
+  SlotCropConfig,
+} from "@/types";
 
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SLOT_CROP } from "@/types";
+import { clipToBox, needsBackdrop, renderBackdrop } from "@/utils/drawBackdrop";
 import {
   drawSlideCaption,
   slideBackground,
   type SlideLook,
 } from "@/utils/drawCaption";
-import { drawRects, motionProgress, slotViewport } from "@/utils/framing";
+import {
+  drawRects,
+  motionProgress,
+  type Rect,
+  slotViewport,
+} from "@/utils/framing";
+import { slotBoxes, type SlotLook } from "@/utils/slotBoxes";
 
 export type FrameSource =
   HTMLCanvasElement | HTMLImageElement | OffscreenCanvas;
+
+export type RenderLook = Pick<ProjectSettings, "backdrop"> &
+  SlideLook &
+  SlotLook;
 
 // Position inside a slide, in output frames.
 export interface SlideTime {
@@ -21,11 +38,13 @@ export class CanvasRenderer {
   get backgroundColor(): string {
     return this.look.backgroundColor;
   }
+  private backdrops: Map<string, HTMLCanvasElement> = new Map();
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private height: number;
   private imageCache: Map<string, HTMLImageElement> = new Map();
-  private look: SlideLook;
+  private look: RenderLook;
+  private scratch: HTMLCanvasElement | null = null;
   private slotSources: Map<string, FrameSource> = new Map();
 
   private width: number;
@@ -33,7 +52,7 @@ export class CanvasRenderer {
   constructor(
     width: number,
     height: number,
-    look: SlideLook = DEFAULT_PROJECT_SETTINGS
+    look: RenderLook = DEFAULT_PROJECT_SETTINGS
   ) {
     this.look = look;
     this.canvas = document.createElement("canvas");
@@ -111,6 +130,38 @@ export class CanvasRenderer {
     this.slotSources.set(`${slideId}:${slotIndex}`, source);
   }
 
+  // Zooms the finished frame about its center, for the pulse on the beat.
+  zoomFrame(scale: number): void {
+    if (scale <= 1.0001) return;
+    if (!this.scratch) {
+      this.scratch = document.createElement("canvas");
+      this.scratch.width = this.width;
+      this.scratch.height = this.height;
+    }
+    this.scratch.getContext("2d")!.drawImage(this.canvas, 0, 0);
+    this.ctx.drawImage(
+      this.scratch,
+      (-(scale - 1) * this.width) / 2,
+      (-(scale - 1) * this.height) / 2,
+      this.width * scale,
+      this.height * scale
+    );
+  }
+
+  private backdropFor(
+    photoId: string,
+    image: HTMLImageElement,
+    rect: Rect
+  ): HTMLCanvasElement {
+    const key = `${photoId}:${Math.round(rect.width)}x${Math.round(rect.height)}`;
+    let backdrop = this.backdrops.get(key);
+    if (!backdrop) {
+      backdrop = renderBackdrop(image, rect);
+      this.backdrops.set(key, backdrop);
+    }
+    return backdrop;
+  }
+
   private drawSlide(
     ctx: CanvasRenderingContext2D,
     slide: Slide,
@@ -123,25 +174,35 @@ export class CanvasRenderer {
     const layout = layouts.find((l) => l.id === slide.layoutId);
     if (!layout) return;
 
-    layout.slots.forEach((slot, idx) => {
+    const boxes = slotBoxes(
+      layout,
+      { height: this.height, width: this.width },
+      this.look
+    );
+    const progress = motionProgress(time);
+    boxes.forEach((box, idx) => {
       const photoId = slide.photoIds[idx];
       if (!photoId) return;
 
-      const source =
-        this.slotSources.get(`${slide.id}:${idx}`) ??
-        this.imageCache.get(photoId);
+      const image = this.imageCache.get(photoId);
+      const source = this.slotSources.get(`${slide.id}:${idx}`) ?? image;
       if (!source) return;
 
-      drawWithCrop(
-        ctx,
-        source,
-        (slot.x / 100) * this.width,
-        (slot.y / 100) * this.height,
-        (slot.width / 100) * this.width,
-        (slot.height / 100) * this.height,
-        slide.slotCrops?.[idx] ?? DEFAULT_SLOT_CROP,
-        motionProgress(time)
-      );
+      const crop = slide.slotCrops?.[idx] ?? DEFAULT_SLOT_CROP;
+      ctx.save();
+      clipToBox(ctx, box);
+      if (image && needsBackdrop(this.look.backdrop, crop)) {
+        const { height, width, x, y } = box.rect;
+        ctx.drawImage(
+          this.backdropFor(photoId, image, box.rect),
+          x,
+          y,
+          width,
+          height
+        );
+      }
+      drawWithCrop(ctx, source, box.rect, crop, progress);
+      ctx.restore();
     });
 
     drawSlideCaption(
@@ -157,24 +218,13 @@ export class CanvasRenderer {
 function drawWithCrop(
   ctx: CanvasRenderingContext2D,
   source: FrameSource,
-  x: number,
-  y: number,
-  targetWidth: number,
-  targetHeight: number,
+  target: Rect,
   cropConfig: SlotCropConfig,
   progress: number
 ): void {
   const image = { height: source.height, width: source.width };
-  const viewport = slotViewport(cropConfig, progress, image, {
-    height: targetHeight,
-    width: targetWidth,
-  });
-  const rects = drawRects(viewport, image, {
-    height: targetHeight,
-    width: targetWidth,
-    x,
-    y,
-  });
+  const viewport = slotViewport(cropConfig, progress, image, target);
+  const rects = drawRects(viewport, image, target);
   if (!rects) return;
   const { dest, source: from } = rects;
   ctx.drawImage(

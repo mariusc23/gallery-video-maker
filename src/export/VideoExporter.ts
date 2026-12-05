@@ -1,12 +1,13 @@
 import type { AudioTrack, CollageLayout, Photo, Slide } from "@/types";
 
+import { beatPulseScale, sortedTimelineBeats } from "@/audio/beatPulse";
 import { musicGainCurve, musicSpan } from "@/audio/musicEnvelope";
 
 import type { ExportOptions, ExportProgress, ResolutionConfig } from "./types";
 
 import { CanvasRenderer } from "./CanvasRenderer";
 import { renderTransitionFrame } from "./transitions";
-import { resolutionFor } from "./types";
+import { exportConfig } from "./types";
 import { workerSleep } from "./workerSleep";
 
 const BASE_FPS = 30; // Slide durations are stored at 30fps
@@ -89,7 +90,7 @@ export class VideoExporter {
 
   constructor(options: ExportOptions) {
     this.options = options;
-    this.config = resolutionFor(options.resolution, options.aspectRatio);
+    this.config = exportConfig(options);
     this.canvas = document.createElement("canvas");
     this.canvas.width = this.config.width;
     this.canvas.height = this.config.height;
@@ -171,6 +172,8 @@ export class VideoExporter {
       totalFrames,
     });
 
+    const beats = sortedTimelineBeats(this.options.audioTracks ?? []);
+    const pulse = this.options.settings?.beatPulse ?? 0;
     const startTime = Date.now();
     let currentFrame = 0;
 
@@ -204,6 +207,9 @@ export class VideoExporter {
           frame,
           frames: slideFrames,
         });
+        this.renderer.zoomFrame(
+          beatPulseScale(currentFrame / fps, beats, pulse)
+        );
         ctx.drawImage(this.renderer.getCanvas(), 0, 0);
         await this.waitForNextFrame(currentFrame, startTime);
         currentFrame++;
@@ -234,6 +240,9 @@ export class VideoExporter {
             renderer: this.renderer,
             width: this.config.width,
           });
+          this.renderer.zoomFrame(
+            beatPulseScale(currentFrame / fps, beats, pulse)
+          );
           ctx.drawImage(this.renderer.getCanvas(), 0, 0);
           await this.waitForNextFrame(currentFrame, startTime);
           currentFrame++;

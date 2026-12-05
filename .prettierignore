@@ -2,3 +2,4 @@ dist
 node_modules
 *.md
 worker-configuration.d.ts
+src/data/places.json

@@ -5,12 +5,14 @@ import { frameAspect, layoutsForAspect } from "@/data/layouts";
 import { isVideo } from "./clipTiming";
 import { getInitialSlotCrop, slotAspectRatio } from "./cropUtils";
 import { orderPhotosForSlots } from "./faces";
+import { type Place, placeLabel, type PlaceLookup } from "./places";
 import { makeTitleSlide } from "./titleSlides";
 
 export interface ArrangeContext {
   aspectRatio: AspectRatioId;
   createId: () => string;
   locale?: string;
+  placeAt?: PlaceLookup;
   timeZone?: string;
 }
 
@@ -19,6 +21,7 @@ export interface ArrangeOptions {
   maxPerCollage: number;
   momentGapMs: number;
   titlePerDay: boolean;
+  titlePerPlace: boolean;
 }
 
 export interface CollagePlan {
@@ -39,6 +42,7 @@ export const DEFAULT_ARRANGE_OPTIONS: ArrangeOptions = {
   maxPerCollage: 4,
   momentGapMs: 2 * MINUTE,
   titlePerDay: true,
+  titlePerPlace: false,
 };
 
 const PHOTO_DURATION = 90;
@@ -65,22 +69,46 @@ export function arrangeByDate(
   const withYear =
     new Set(times.map((time) => yearOf(time, context.timeZone))).size > 1;
 
+  const events = splitByGap(ordered, options.eventGapMs);
+  const places = events.map((event) =>
+    context.placeAt ? commonPlace(event, context.placeAt) : undefined
+  );
+  const withCountry =
+    new Set(places.flatMap((place) => (place ? [place.country] : []))).size > 1;
+  const label = (place: Place) =>
+    placeLabel(place, withCountry, context.locale);
+
   const slides: Slide[] = [];
   let lastDay: string | undefined;
-  for (const event of splitByGap(ordered, options.eventGapMs)) {
+  let lastPlace: string | undefined;
+  for (const [index, event] of events.entries()) {
     const start = event[0].time;
+    const place = places[index];
+    let placeNamed = false;
     if (options.titlePerDay && start !== undefined) {
       const day = dayKey(start, context.timeZone);
       if (day !== lastDay) {
         slides.push(
           titleSlide(
             formatDayTitle(start, { ...context, withYear }),
-            context.createId()
+            context.createId(),
+            place && label(place)
           )
         );
+        placeNamed = place !== undefined;
         lastDay = day;
       }
     }
+    const placeKey = place && `${place.name}|${place.country}`;
+    if (
+      options.titlePerPlace &&
+      place &&
+      placeKey !== lastPlace &&
+      !placeNamed
+    ) {
+      slides.push(titleSlide(label(place), context.createId()));
+    }
+    if (placeKey) lastPlace = placeKey;
     for (const moment of splitByGap(event, options.momentGapMs)) {
       for (const plan of planMoment(
         moment.map((item) => item.photo),
@@ -192,6 +220,27 @@ export function splitByGap(items: TimedPhoto[], gapMs: number): TimedPhoto[][] {
   return groups;
 }
 
+// The place where most of the photos with a location were taken.
+function commonPlace(
+  event: TimedPhoto[],
+  placeAt: PlaceLookup
+): Place | undefined {
+  const counts = new Map<string, { count: number; place: Place }>();
+  for (const { photo } of event) {
+    const place = photo.location && placeAt(photo.location);
+    if (!place) continue;
+    const key = `${place.name}|${place.country}`;
+    const entry = counts.get(key) ?? { count: 0, place };
+    entry.count++;
+    counts.set(key, entry);
+  }
+  let best: undefined | { count: number; place: Place };
+  for (const entry of counts.values()) {
+    if (!best || entry.count > best.count) best = entry;
+  }
+  return best?.place;
+}
+
 function dayKey(time: number, timeZone: string | undefined): string {
   return new Intl.DateTimeFormat("en-CA", {
     day: "2-digit",
@@ -260,9 +309,9 @@ function singleLayout(layouts: CollageLayout[]): CollageLayout {
   );
 }
 
-function titleSlide(text: string, id: string): Slide {
+function titleSlide(text: string, id: string, subtitle?: string): Slide {
   return makeTitleSlide(
-    { position: "center", text },
+    { position: "center", text, ...(subtitle ? { subtitle } : {}) },
     { duration: TITLE_DURATION, id, transition: { ...TRANSITION } }
   );
 }

@@ -2,6 +2,7 @@ import type { MotionPreset } from "@/utils/motionPresets";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { frameAspect } from "@/data/layouts";
 import { recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { applyMotionToSlides } from "@/utils/motionEditing";
@@ -9,6 +10,7 @@ import { applyMotionToSlides } from "@/utils/motionEditing";
 const PRESETS: { label: string; value: MotionPreset }[] = [
   { label: "Gentle", value: "gentle" },
   { label: "Dynamic", value: "dynamic" },
+  { label: "Faces", value: "faces" },
   { label: "Remove", value: "none" },
 ];
 
@@ -19,11 +21,17 @@ export function BatchMotionControls() {
     recordChange(
       preset === "none" ? "Remove Ken Burns" : "Add Ken Burns",
       () => {
-        const { photos, slides, updateSlide } = useGalleryStore.getState();
+        const { photos, settings, slides, updateSlide } =
+          useGalleryStore.getState();
         const selected = slides.filter((slide) =>
           selectedSlideIds.has(slide.id)
         );
-        for (const slide of applyMotionToSlides(selected, photos, preset)) {
+        for (const slide of applyMotionToSlides(
+          selected,
+          photos,
+          preset,
+          frameAspect(settings.aspectRatio)
+        )) {
           updateSlide(slide.id, { slotCrops: slide.slotCrops });
         }
       }
@@ -47,7 +55,8 @@ export function BatchMotionControls() {
         ))}
       </div>
       <p className="text-muted-foreground text-xs">
-        Applies right away. Neighbouring photos zoom in and out in turn.
+        Applies right away. Neighbouring photos move in opposite directions.
+        Faces pans from one face to another, or pushes in on a group.
       </p>
     </div>
   );

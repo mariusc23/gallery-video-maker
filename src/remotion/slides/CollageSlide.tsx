@@ -13,14 +13,17 @@ import { COLLAGE_LAYOUTS } from "@/data/layouts";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { clipRange, isVideo } from "@/utils/clipTiming";
 import { getSlotCropConfig } from "@/utils/cropUtils";
+import { needsBackdrop } from "@/utils/drawBackdrop";
 import { slideBackground } from "@/utils/drawCaption";
 import {
   imagePlacementStyle,
   motionProgress,
   slotViewport,
 } from "@/utils/framing";
+import { slotBoxes } from "@/utils/slotBoxes";
 
 import { CaptionOverlay } from "./CaptionOverlay";
+import { SlotBackdrop } from "./SlotBackdrop";
 
 interface CollageSlideProps {
   slide: Slide;
@@ -51,28 +54,36 @@ export const CollageSlide: React.FC<CollageSlideProps> = ({ slide }) => {
     );
   }
 
+  const boxes = slotBoxes(layout, { height, width }, settings);
+
   return (
     <AbsoluteFill style={{ backgroundColor: background }}>
       {layout.slots.map((slot, idx) => {
         const photoId = slide.photoIds[idx];
         const photo = photoId ? photos[photoId] : null;
+        const { radius, rect } = boxes[idx];
+        const boxStyle: React.CSSProperties = {
+          borderRadius: radius,
+          height: rect.height,
+          left: rect.x,
+          overflow: "hidden",
+          position: "absolute",
+          top: rect.y,
+          width: rect.width,
+        };
 
         if (!photo) {
           return (
             <div
               key={slot.id}
               style={{
+                ...boxStyle,
                 alignItems: "center",
                 backgroundColor: "#333",
                 color: "#666",
                 display: "flex",
                 fontSize: 24,
-                height: `${slot.height}%`,
                 justifyContent: "center",
-                left: `${slot.x}%`,
-                position: "absolute",
-                top: `${slot.y}%`,
-                width: `${slot.width}%`,
               }}
             >
               Empty
@@ -82,10 +93,7 @@ export const CollageSlide: React.FC<CollageSlideProps> = ({ slide }) => {
 
         const cropConfig = getSlotCropConfig(slide.slotCrops, idx);
         const cropStyles = imagePlacementStyle(
-          slotViewport(cropConfig, progress, photo, {
-            height: (slot.height / 100) * height,
-            width: (slot.width / 100) * width,
-          }),
+          slotViewport(cropConfig, progress, photo, rect),
           photo
         );
 
@@ -93,16 +101,14 @@ export const CollageSlide: React.FC<CollageSlideProps> = ({ slide }) => {
           <div
             key={slot.id}
             style={{
+              ...boxStyle,
               backgroundColor: background,
-              height: `${slot.height}%`,
-              left: `${slot.x}%`,
-              overflow: "hidden",
-              position: "absolute",
-              top: `${slot.y}%`,
-              width: `${slot.width}%`,
               zIndex: slot.zIndex || 0,
             }}
           >
+            {needsBackdrop(settings.backdrop, cropConfig) && (
+              <SlotBackdrop photo={photo} size={rect} />
+            )}
             {isVideo(photo) ? (
               <ClipView crop={cropConfig} photo={photo} style={cropStyles} />
             ) : (

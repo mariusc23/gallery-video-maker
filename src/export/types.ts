@@ -1,5 +1,7 @@
 import type { AspectRatioId, AudioTrack, ProjectSettings } from "@/types";
 
+export const AUDIO_BITRATE = 192_000;
+
 export type ExportFormat = "fcpxml" | "video";
 export type ExportFps = 24 | 30 | 60;
 export type ExportResolution = "4k" | "720p" | "1080p";
@@ -61,6 +63,7 @@ export interface ExportOptions {
   aspectRatio: AspectRatioId;
   audioTracks?: AudioTrack[];
   fps: ExportFps;
+  maxBitrate?: number; // video bits per second, to keep the file under a size
   resolution: ExportResolution;
   settings?: ProjectSettings;
 }
@@ -82,3 +85,10 @@ export type ExportStatus =
   | "idle"
   | "preparing"
   | "rendering";
+
+export function exportConfig(options: ExportOptions): ResolutionConfig {
+  const config = resolutionFor(options.resolution, options.aspectRatio);
+  return options.maxBitrate
+    ? { ...config, bitrate: Math.min(config.bitrate, options.maxBitrate) }
+    : config;
+}

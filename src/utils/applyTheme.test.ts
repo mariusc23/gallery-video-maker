@@ -48,6 +48,24 @@ describe("applyTheme", () => {
     expect(settings.aspectRatio).toBe(DEFAULT_PROJECT_SETTINGS.aspectRatio);
   });
 
+  it("sets the beat pulse of the theme and turns it off for others", () => {
+    const pulsing = applyTheme(input(), theme("energetic")).settings;
+    expect(pulsing.beatPulse).toBeGreaterThan(0);
+    expect(
+      applyTheme(input({ settings: pulsing }), theme("calm")).settings.beatPulse
+    ).toBe(0);
+  });
+
+  it("keeps the photo spacing and corners of the project", () => {
+    const settings = {
+      ...DEFAULT_PROJECT_SETTINGS,
+      collageGap: 0.02,
+      cornerRadius: 0.03,
+    };
+    const result = applyTheme(input({ settings }), theme("playful")).settings;
+    expect(result).toMatchObject({ collageGap: 0.02, cornerRadius: 0.03 });
+  });
+
   it("keeps caption style fields that the theme does not set", () => {
     const settings = {
       ...DEFAULT_PROJECT_SETTINGS,

@@ -71,3 +71,10 @@ export default defineConfig([
   },
 ])
 ```
+
+## Place names
+
+Title slides can name the place where photos were taken. The names come from
+`src/data/places.json`, which is built from [GeoNames](https://www.geonames.org)
+data (CC BY 4.0) and stays on the device. To rebuild it, run
+`npm run build:places`.

@@ -30,13 +30,13 @@ describe("directedMotion", () => {
     expect(motion.end.offsetY).toBe(1);
   });
 
-  it("zooms toward the faces", () => {
+  it("zooms toward the faces as far as the image edge allows", () => {
     const photo = {
       ...makePhoto("p"),
       faces: [{ height: 0.1, width: 0.1, x: 0.85, y: 0.45 }],
     };
     const motion = directedMotion("faces", crop, photo);
-    expect(motion.end.offsetX).toBeCloseTo(0.8);
+    expect(motion.end.offsetX).toBe(1);
     expect(motion.end.scale).toBeGreaterThan(motion.start.scale);
   });
 });

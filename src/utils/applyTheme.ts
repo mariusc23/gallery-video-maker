@@ -8,9 +8,11 @@ import type {
 } from "@/types";
 
 import { fitSlidesToBeats, timelineBeats } from "@/audio/beats";
+import { frameAspect } from "@/data/layouts";
 import { DEFAULT_SLOT_CROP } from "@/types";
 
 import { clipSlideDuration, isVideo } from "./clipTiming";
+import { slideSlotAspect } from "./motionEditing";
 import { createSlotMotion } from "./motionPresets";
 
 export interface ThemeInput {
@@ -31,6 +33,7 @@ export function applyTheme(
   slideIds?: Iterable<string>
 ): ThemeOutput {
   const { audioTracks, photos, settings } = input;
+  const aspect = frameAspect(settings.aspectRatio);
   const targets = slideIds
     ? new Set(slideIds)
     : new Set(input.slides.map((slide) => slide.id));
@@ -46,7 +49,13 @@ export function applyTheme(
       const photo = photos[photoId];
       if (!photo || isVideo(photo)) return crop;
       const { motion: _previous, ...rest } = crop;
-      const motion = createSlotMotion(theme.motion, rest, photo, variant++);
+      const motion = createSlotMotion(
+        theme.motion,
+        rest,
+        photo,
+        variant++,
+        slideSlotAspect(slide, slot, aspect)
+      );
       return motion ? { ...rest, motion } : rest;
     });
     return {
@@ -72,6 +81,7 @@ export function applyTheme(
     settings: {
       ...settings,
       backgroundColor: theme.backgroundColor,
+      beatPulse: theme.beatPulse ?? 0,
       captionStyle: {
         ...settings.captionStyle,
         background: false,

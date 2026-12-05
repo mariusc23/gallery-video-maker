@@ -14,6 +14,7 @@ import {
 
 import type { CollageLayout, Photo, Slide } from "@/types";
 
+import { beatPulseScale, sortedTimelineBeats } from "@/audio/beatPulse";
 import { clipRange, clipSecondsAt, isVideo } from "@/utils/clipTiming";
 
 import type { ExportOptions, ExportProgress } from "./types";
@@ -28,9 +29,8 @@ import { CanvasRenderer } from "./CanvasRenderer";
 import { ClipReader } from "./clipReader";
 import { collectAudioSegments, slideFrameLayout } from "./exportTimeline";
 import { renderTransitionFrame } from "./transitions";
-import { resolutionFor } from "./types";
+import { AUDIO_BITRATE, exportConfig } from "./types";
 
-const AUDIO_BITRATE = 192_000;
 const AUDIO_WINDOW_SAMPLES = 20 * MIX_SAMPLE_RATE;
 const PROGRESS_INTERVAL_MS = 100;
 
@@ -56,10 +56,7 @@ export class WebCodecsExporter {
     options: ExportOptions
   ): Promise<null | WebCodecsExporter> {
     if (typeof VideoEncoder === "undefined") return null;
-    const { bitrate, height, width } = resolutionFor(
-      options.resolution,
-      options.aspectRatio
-    );
+    const { bitrate, height, width } = exportConfig(options);
     const query = {
       frameRate: options.fps,
       height,
@@ -92,10 +89,7 @@ export class WebCodecsExporter {
     onProgress: (progress: ExportProgress) => void
   ): Promise<Blob> {
     const { fps } = this.options;
-    const { bitrate, height, width } = resolutionFor(
-      this.options.resolution,
-      this.options.aspectRatio
-    );
+    const { bitrate, height, width } = exportConfig(this.options);
     const frameLayout = slideFrameLayout(slides, fps);
     const totalFrames = frameLayout.reduce((sum, s) => sum + s.frames, 0);
 
@@ -157,11 +151,14 @@ export class WebCodecsExporter {
 
     await output.start();
 
+    const beats = sortedTimelineBeats(this.options.audioTracks ?? []);
+    const pulse = this.options.settings?.beatPulse ?? 0;
     const startTime = performance.now();
     let lastReportTime = 0;
     let frameIndex = 0;
     const addFrame = async () => {
       this.throwIfCancelled();
+      renderer.zoomFrame(beatPulseScale(frameIndex / fps, beats, pulse));
       await addAudioUntil(Math.round((frameIndex / fps) * MIX_SAMPLE_RATE) + 1);
       await videoSource.add(frameIndex / fps, 1 / fps);
       frameIndex++;

@@ -17,6 +17,9 @@ export interface AudioTrack {
   volume: number; // 0-1
 }
 
+// What fills the rest of a slot around a photo that is fitted, not cropped
+export type Backdrop = "blur" | "color";
+
 export type CaptionPosition = "bottom" | "center" | "top";
 
 export interface CaptionStyle {
@@ -72,8 +75,12 @@ export interface Photo {
 
 export interface ProjectSettings {
   aspectRatio: AspectRatioId;
+  backdrop: Backdrop;
   backgroundColor: string;
+  beatPulse: number; // extra zoom on each beat, 0 = off
   captionStyle: CaptionStyle;
+  collageGap: number; // fraction of the frame's short side
+  cornerRadius: number; // fraction of the frame's short side
   themeId?: string;
 }
 
@@ -118,7 +125,9 @@ export interface VideoInfo {
 
 export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
   aspectRatio: "16:9",
+  backdrop: "color",
   backgroundColor: "#000000",
+  beatPulse: 0,
   captionStyle: {
     background: false,
     color: "#ffffff",
@@ -126,6 +135,8 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
     scale: 1,
     shadow: true,
   },
+  collageGap: 0,
+  cornerRadius: 0,
 };
 
 export const DEFAULT_SLOT_CROP: SlotCropConfig = {

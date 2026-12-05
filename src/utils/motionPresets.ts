@@ -1,10 +1,11 @@
 import type { MotionFrame, Photo, SlotCropConfig, SlotMotion } from "@/types";
 
 import { clampOffset } from "./cropUtils";
+import { faceMotion } from "./faceMotion";
 
-export type MotionPreset = "dynamic" | "gentle" | "none";
+export type MotionPreset = "dynamic" | "faces" | "gentle" | "none";
 
-const PRESET_SCALE: Record<Exclude<MotionPreset, "none">, number> = {
+const PRESET_SCALE: Record<"dynamic" | "gentle", number> = {
   dynamic: 1.2,
   gentle: 1.08,
 };
@@ -15,9 +16,11 @@ export function createSlotMotion(
   preset: MotionPreset,
   crop: SlotCropConfig,
   photo: Photo | undefined,
-  variant: number
+  variant: number,
+  slotAspect = 16 / 9
 ): SlotMotion | undefined {
   if (preset === "none") return undefined;
+  if (preset === "faces") return faceMotion(crop, photo, slotAspect, variant);
   const wide = { offsetX: crop.offsetX, offsetY: crop.offsetY, scale: 1 };
   const close = { ...subjectOffset(photo), scale: PRESET_SCALE[preset] };
   return variant % 2 === 0

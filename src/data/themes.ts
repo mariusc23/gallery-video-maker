@@ -4,6 +4,7 @@ import type { MotionPreset } from "@/utils/motionPresets";
 export interface Theme {
   accentColor: string;
   backgroundColor: string;
+  beatPulse?: number;
   beatsPerSlide?: number;
   captionStyle: CaptionStyle;
   description: string;
@@ -36,6 +37,7 @@ export const THEMES: Theme[] = [
   {
     accentColor: "#facc15",
     backgroundColor: "#0a0a0a",
+    beatPulse: 0.04,
     beatsPerSlide: 2,
     captionStyle: {
       color: "#facc15",
@@ -77,9 +79,10 @@ export const THEMES: Theme[] = [
       scale: 1,
       shadow: false,
     },
-    description: "Black frame, serif captions, slow blur transitions",
+    description:
+      "Black frame, serif captions, pans across faces, blur transitions",
     id: "cinematic",
-    motion: "gentle",
+    motion: "faces",
     name: "Cinematic",
     slideDuration: 120,
     transitionDuration: 24,
@@ -88,6 +91,7 @@ export const THEMES: Theme[] = [
   {
     accentColor: "#f472b6",
     backgroundColor: "#fff7ed",
+    beatPulse: 0.02,
     beatsPerSlide: 4,
     captionStyle: {
       background: true,

@@ -1,6 +1,9 @@
 import type { Photo, Slide, SlotCropConfig, SlotMotion } from "@/types";
 
-import { getSlotCropConfig } from "./cropUtils";
+import { COLLAGE_LAYOUTS } from "@/data/layouts";
+
+import { getSlotCropConfig, slotAspectRatio } from "./cropUtils";
+import { faceMotion } from "./faceMotion";
 import { createSlotMotion, type MotionPreset } from "./motionPresets";
 
 export type MotionDirection =
@@ -25,7 +28,8 @@ const PAN_SCALE = 1.15;
 export function applyMotionToSlides(
   slides: Slide[],
   photos: Record<string, Photo>,
-  preset: MotionPreset
+  preset: MotionPreset,
+  frameAspect = 16 / 9
 ): Slide[] {
   let variant = 0;
   return slides.map((slide) => ({
@@ -34,7 +38,13 @@ export function applyMotionToSlides(
       const crop = getSlotCropConfig(slide.slotCrops, index);
       const photo = photos[photoId];
       if (!photo) return crop;
-      const motion = createSlotMotion(preset, crop, photo, variant++);
+      const motion = createSlotMotion(
+        preset,
+        crop,
+        photo,
+        variant++,
+        slideSlotAspect(slide, index, frameAspect)
+      );
       return { ...crop, motion };
     }),
   }));
@@ -43,7 +53,8 @@ export function applyMotionToSlides(
 export function directedMotion(
   direction: MotionDirection,
   crop: SlotCropConfig,
-  photo: Photo | undefined
+  photo: Photo | undefined,
+  slotAspect = 16 / 9
 ): SlotMotion {
   const wide = { offsetX: crop.offsetX, offsetY: crop.offsetY, scale: 1 };
   const close = { ...wide, scale: ZOOM_SCALE };
@@ -56,7 +67,7 @@ export function directedMotion(
   });
   switch (direction) {
     case "faces":
-      return createSlotMotion("dynamic", crop, photo, 0)!;
+      return faceMotion(crop, photo, slotAspect, 0);
     case "panDown":
       return pan({ x: crop.offsetX, y: -1 }, { x: crop.offsetX, y: 1 });
     case "panLeft":
@@ -70,4 +81,14 @@ export function directedMotion(
     case "zoomOut":
       return { end: wide, start: close };
   }
+}
+
+export function slideSlotAspect(
+  slide: Pick<Slide, "layoutId">,
+  slotIndex: number,
+  frameAspect: number
+): number {
+  const slot = COLLAGE_LAYOUTS.find((layout) => layout.id === slide.layoutId)
+    ?.slots[slotIndex];
+  return slot ? slotAspectRatio(slot, frameAspect) : frameAspect;
 }

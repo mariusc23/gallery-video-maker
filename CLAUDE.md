@@ -11,6 +11,9 @@ mise exec -- npm run lint         # Run ESLint
 mise exec -- npm run lint:fix     # Run ESLint with auto-fix
 mise exec -- npm run format       # Format with Prettier
 mise exec -- npm run format:check # Check formatting
+mise exec -- npm test             # Unit tests (Node)
+mise exec -- npm run test:browser # Preview/export pixel parity tests (headless Chromium)
+mise exec -- npm run build:places # Rebuild src/data/places.json from GeoNames
 ```
 
 ## Architecture Overview
@@ -28,12 +31,16 @@ Gallery Video Maker is a React app for creating slideshow videos from photos wit
 ### Key Directories
 
 - `src/components/` - React UI components organized by feature (Editor, Export, MediaLibrary, Preview, Timeline, ui)
-- `src/store/useGalleryStore.ts` - Central Zustand store with all app state and actions
+- `src/store/useGalleryStore.ts` - Central Zustand store, assembled from slices in `src/store/slices/`
 - `src/remotion/` - Remotion video composition and slide rendering
 - `src/export/` - Canvas-based video export logic
 - `src/utils/` - Utilities for face detection, cropping, photo processing
 - `src/data/layouts.ts` - 14 predefined collage layout definitions
 - `src/types/index.ts` - Core TypeScript types (Photo, Slide, Layout, etc.)
+
+### Rendering
+
+Preview (Remotion components) and export (`CanvasRenderer`) are two renderers. Shared geometry lives in `src/utils/` (`framing.ts`, `slotBoxes.ts`, `drawBackdrop.ts`, `drawCaption.ts`); add new visual features there and cover them in `src/export/renderParity.browser.test.ts`.
 
 ### Data Flow
 

@@ -27,6 +27,7 @@ interface MotionControlsProps {
   onTargetChange: (target: MotionTarget) => void;
   onTogglePlay: () => void;
   photo: Photo;
+  slotAspect: number;
   target: MotionTarget;
 }
 
@@ -37,6 +38,7 @@ export function MotionControls({
   onTargetChange,
   onTogglePlay,
   photo,
+  slotAspect,
   target,
 }: MotionControlsProps) {
   const { motion } = crop;
@@ -48,7 +50,7 @@ export function MotionControls({
   };
 
   const handleDirection = (direction: MotionDirection) => {
-    onMotionChange(directedMotion(direction, crop, photo));
+    onMotionChange(directedMotion(direction, crop, photo, slotAspect));
   };
 
   const handleZoom = (value: number[]) => {

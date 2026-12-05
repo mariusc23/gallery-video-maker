@@ -186,6 +186,94 @@ describe("arrangeByDate", () => {
   });
 });
 
+describe("arrangeByDate with places", () => {
+  const LISBON = { latitude: 38.7, longitude: -9.1 };
+  const SINTRA = { latitude: 38.8, longitude: -9.4 };
+  const MADRID = { latitude: 40.4, longitude: -3.7 };
+  const placeAt = ({
+    latitude,
+    longitude,
+  }: {
+    latitude: number;
+    longitude: number;
+  }) => {
+    if (latitude === MADRID.latitude) return { country: "ES", name: "Madrid" };
+    if (longitude === SINTRA.longitude)
+      return { country: "PT", name: "Sintra" };
+    if (longitude === LISBON.longitude)
+      return { country: "PT", name: "Lisbon" };
+    return undefined;
+  };
+  const at = (
+    id: string,
+    takenAt: number,
+    location?: typeof LISBON
+  ): Photo => ({
+    ...landscape(id, takenAt),
+    location,
+  });
+  const titles = (slides: Slide[]) =>
+    slides
+      .filter((slide) => slide.layoutId === "title")
+      .map((slide) => [slide.caption?.text, slide.caption?.subtitle]);
+
+  it("names the place of the day under the day title", () => {
+    const slides = arrangeByDate(
+      [at("a", JULY_4, LISBON), at("b", JULY_4 + MINUTE, LISBON)],
+      { ...DEFAULT_ARRANGE_OPTIONS, titlePerPlace: true },
+      { ...context(), placeAt }
+    );
+    expect(titles(slides)).toEqual([["Saturday, July 4", "Lisbon"]]);
+  });
+
+  it("adds a title when the place changes during the day", () => {
+    const slides = arrangeByDate(
+      [at("a", JULY_4, LISBON), at("b", JULY_4 + 4 * HOUR, SINTRA)],
+      { ...DEFAULT_ARRANGE_OPTIONS, titlePerPlace: true },
+      { ...context(), placeAt }
+    );
+    expect(titles(slides)).toEqual([
+      ["Saturday, July 4", "Lisbon"],
+      ["Sintra", undefined],
+    ]);
+  });
+
+  it("adds no title for a new event at the same place", () => {
+    const slides = arrangeByDate(
+      [at("a", JULY_4, LISBON), at("b", JULY_4 + 4 * HOUR, LISBON)],
+      { ...NO_TITLES, titlePerPlace: true },
+      { ...context(), placeAt }
+    );
+    expect(titles(slides)).toEqual([["Lisbon", undefined]]);
+  });
+
+  it("names countries when the photos were taken in more than one", () => {
+    const slides = arrangeByDate(
+      [at("a", JULY_4, LISBON), at("b", JULY_4 + 30 * HOUR, MADRID)],
+      { ...NO_TITLES, titlePerPlace: true },
+      { ...context(), placeAt }
+    );
+    expect(titles(slides)).toEqual([
+      ["Lisbon, Portugal", undefined],
+      ["Madrid, Spain", undefined],
+    ]);
+  });
+
+  it("uses the place of most photos of an event", () => {
+    const slides = arrangeByDate(
+      [
+        at("a", JULY_4, SINTRA),
+        at("b", JULY_4 + 10 * MINUTE, LISBON),
+        at("c", JULY_4 + 20 * MINUTE, LISBON),
+        at("d", JULY_4 + 30 * MINUTE),
+      ],
+      { ...NO_TITLES, titlePerPlace: true },
+      { ...context(), placeAt }
+    );
+    expect(titles(slides)).toEqual([["Lisbon", undefined]]);
+  });
+});
+
 describe("formatDayTitle", () => {
   it("adds the year when asked", () => {
     expect(

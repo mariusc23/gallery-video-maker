@@ -1,6 +1,6 @@
 import { Baseline } from "lucide-react";
 
-import type { CaptionStyle } from "@/types";
+import type { Backdrop, CaptionStyle } from "@/types";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +24,7 @@ import { CAPTION_FONTS } from "@/data/captionFonts";
 import { beginPointerGesture } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { resolveCaptionStyle } from "@/utils/drawCaption";
+import { MAX_COLLAGE_GAP, MAX_CORNER_RADIUS } from "@/utils/projectSettings";
 
 import { ColorField } from "./ColorField";
 
@@ -40,12 +41,53 @@ export function ProjectStyleDialog() {
         <DialogHeader>
           <DialogTitle>Project style</DialogTitle>
           <DialogDescription>
-            Background color and the look of captions and titles on every slide
+            Background, photo spacing and the look of captions and titles on
+            every slide
           </DialogDescription>
         </DialogHeader>
         <ProjectStyleFields />
       </DialogContent>
     </Dialog>
+  );
+}
+
+const BACKDROPS: { label: string; value: Backdrop }[] = [
+  { label: "Background color", value: "color" },
+  { label: "Blurred photo", value: "blur" },
+];
+
+interface PercentSliderProps {
+  gestureLabel: string;
+  label: string;
+  max: number;
+  onChange: (value: number) => void;
+  value: number;
+}
+
+function PercentSlider({
+  gestureLabel,
+  label,
+  max,
+  onChange,
+  value,
+}: PercentSliderProps) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <Label>{label}</Label>
+        <span className="text-muted-foreground text-sm">
+          {value === 0 ? "None" : `${(value * 100).toFixed(1)}%`}
+        </span>
+      </div>
+      <Slider
+        max={max}
+        min={0}
+        onPointerDown={() => beginPointerGesture(gestureLabel)}
+        onValueChange={([next]) => onChange(next)}
+        step={0.0025}
+        value={[value]}
+      />
+    </div>
   );
 }
 
@@ -67,6 +109,42 @@ function ProjectStyleFields() {
         onChange={(backgroundColor) => updateSettings({ backgroundColor })}
         value={settings.backgroundColor}
       />
+
+      <PercentSlider
+        gestureLabel="Change photo spacing"
+        label="Space between photos"
+        max={MAX_COLLAGE_GAP}
+        onChange={(collageGap) => updateSettings({ collageGap })}
+        value={settings.collageGap}
+      />
+
+      <PercentSlider
+        gestureLabel="Change corner rounding"
+        label="Round corners"
+        max={MAX_CORNER_RADIUS}
+        onChange={(cornerRadius) => updateSettings({ cornerRadius })}
+        value={settings.cornerRadius}
+      />
+
+      <div className="space-y-2">
+        <Label>Around fitted photos</Label>
+        <div className="flex gap-2">
+          {BACKDROPS.map((option) => (
+            <Button
+              aria-pressed={settings.backdrop === option.value}
+              className="flex-1"
+              key={option.value}
+              onClick={() => updateSettings({ backdrop: option.value })}
+              size="sm"
+              variant={
+                settings.backdrop === option.value ? "default" : "outline"
+              }
+            >
+              {option.label}
+            </Button>
+          ))}
+        </div>
+      </div>
 
       <div className="space-y-2">
         <Label>Caption font</Label>

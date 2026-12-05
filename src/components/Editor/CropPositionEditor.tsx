@@ -180,6 +180,7 @@ export function CropPositionEditor({
             onTargetChange={setTarget}
             onTogglePlay={() => setPlayProgress(isPlaying ? null : 0)}
             photo={photo}
+            slotAspect={slotAspect}
             target={target}
           />
 

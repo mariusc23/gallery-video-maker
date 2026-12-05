@@ -6,6 +6,7 @@ import {
   Redo2,
   Save,
   Undo2,
+  Wand2,
 } from "lucide-react";
 
 import { ProjectStyleDialog } from "@/components/Captions/ProjectStyleDialog";
@@ -22,6 +23,7 @@ import { useGalleryStore } from "@/store/useGalleryStore";
 interface NavbarProps {
   onExport: () => void;
   onLoadProject: () => void;
+  onMakeVideo: () => void;
   onOpenMediaLibrary: () => void;
   onOpenMusic: () => void;
   onSaveProject: () => void;
@@ -30,10 +32,14 @@ interface NavbarProps {
 export function Navbar({
   onExport,
   onLoadProject,
+  onMakeVideo,
   onOpenMediaLibrary,
   onOpenMusic,
   onSaveProject,
 }: NavbarProps) {
+  const hasPhotos = useGalleryStore(
+    (state) => Object.keys(state.photos).length > 0
+  );
   const uploadProgress = useGalleryStore((state) => state.uploadProgress);
   const musicCount = useGalleryStore((state) => state.audioTracks.length);
   const canSave = useGalleryStore(hasContent);
@@ -111,6 +117,15 @@ export function Navbar({
             Save
           </Button>
           <ThemePicker />
+          <Button
+            disabled={!hasPhotos}
+            onClick={onMakeVideo}
+            title="Make a draft video from the media library"
+            variant="outline"
+          >
+            <Wand2 className="mr-2 h-4 w-4" />
+            Make video
+          </Button>
           <Button onClick={onOpenMediaLibrary} variant="outline">
             <Images className="mr-2 h-4 w-4" />
             Media Library

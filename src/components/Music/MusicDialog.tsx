@@ -13,6 +13,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
+import { BeatPulseControl } from "./BeatPulseControl";
 import { FitToBeatsControl } from "./FitToBeatsControl";
 import { MusicTrackCard } from "./MusicTrackCard";
 
@@ -107,7 +108,12 @@ export function MusicDialog({ onOpenChange, open }: MusicDialogProps) {
             type="file"
           />
 
-          {audioTracks.length > 0 && <FitToBeatsControl />}
+          {audioTracks.length > 0 && (
+            <>
+              <FitToBeatsControl />
+              <BeatPulseControl />
+            </>
+          )}
         </div>
       </DialogContent>
     </Dialog>
