@@ -3,11 +3,14 @@ import type {
   CaptionStyle,
   CollageLayout,
   Photo,
+  ProjectSettings,
   Slide,
   SlotCropConfig,
 } from "@/types";
 import type { MeasureText } from "@/utils/captionLayout";
+import type { SlotBox } from "@/utils/slotBoxes";
 
+import { beatPulseScale } from "@/audio/beatPulse";
 import {
   DUCK_GAIN,
   DUCK_RAMP_SECONDS,
@@ -25,7 +28,9 @@ import {
   clipSecondsAt,
   isVideo,
 } from "@/utils/clipTiming";
+import { needsBackdrop } from "@/utils/drawBackdrop";
 import { drawRects, imagePlacement, slotViewport } from "@/utils/framing";
+import { slotBoxes } from "@/utils/slotBoxes";
 
 import { collectAudioSegments } from "../exportTimeline";
 import { finalCutExtension } from "./finalCutMedia";
@@ -45,13 +50,19 @@ const SILENT_DB = -96;
 // Final Cut moves between keyframes in straight lines, so the motion curve is
 // sampled this often, in output frames.
 const MOTION_KEYFRAME_STEP = 6;
+// Seconds from each beat at which the pulse is sampled, so that straight
+// lines between the keyframes follow the quick rise and the slow fall.
+const PULSE_SAMPLE_OFFSETS = [-0.04, 0, 0.06, 0.15, 0.36];
+const NO_FILL_COLOR = "#000000";
 
 export interface BuildFcpxmlInput {
   backgroundColor?: string;
+  beatPulse?: { beats: number[]; strength: number };
   captionStyle?: CaptionStyle;
   fps: number;
   height: number;
   layouts: CollageLayout[];
+  look?: FcpxmlLook;
   measureText?: MeasureText;
   music?: FcpxmlMusic[];
   name: string;
@@ -60,12 +71,19 @@ export interface BuildFcpxmlInput {
   width: number;
 }
 
+export type FcpxmlLook = Pick<
+  ProjectSettings,
+  "backdrop" | "collageGap" | "cornerRadius"
+>;
+
 export interface FcpxmlMediaFile {
+  backdrop: boolean; // blurred cover of the photo, at width × height
   crop: null | PixelRect;
   fileName: string;
   fill: null | string; // solid color image, no source photo
   frameTime: null | number;
   height: number;
+  holes: null | SlotBox[]; // the fill color everywhere outside these boxes
   kind: "image" | "video";
   photoId: string;
   width: number;
@@ -162,6 +180,11 @@ interface StillPlacement {
 
 export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
   const { fps, height, layouts, name, photos, slides, width } = input;
+  const look: FcpxmlLook = {
+    backdrop: input.look?.backdrop ?? DEFAULT_PROJECT_SETTINGS.backdrop,
+    collageGap: input.look?.collageGap ?? 0,
+    cornerRadius: input.look?.cornerRadius ?? 0,
+  };
   const mediaRegistry = createMediaRegistry(photos);
   const captionStyle = {
     ...DEFAULT_PROJECT_SETTINGS.captionStyle,
@@ -192,103 +215,127 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
   const slotFormats: { height: number; id: string; width: number }[] = [];
   const transitionFrames = computeTransitionFrames(slides, fps);
 
+  const placeSlot = (
+    photo: Photo,
+    slotRect: PixelRect,
+    crop: SlotCropConfig,
+    slideIndex: number,
+    index: number
+  ): null | Placement => {
+    const addSlotFormat = () => {
+      const slotFormat = {
+        height: Math.max(1, Math.round(slotRect.height)),
+        id: `s${slotFormats.length + 1}`,
+        width: Math.max(1, Math.round(slotRect.width)),
+      };
+      slotFormats.push(slotFormat);
+      return slotFormat;
+    };
+
+    if (isVideo(photo)) {
+      const range = clipRange(photo, crop);
+      const playFrames = Math.min(
+        slideFrames[slideIndex],
+        Math.ceil(((range.end - range.start) * fps) / BASE_FPS)
+      );
+      const slotFormat = addSlotFormat();
+      const frameAt = (frame: number) =>
+        photo.video.startTime + clipSecondsAt(range, frame, fps);
+      return {
+        audible: photo.video.hasAudio && !crop.muted,
+        clip: mediaRegistry.getVideo(photo),
+        crop,
+        firstFrame:
+          slideIndex > 0 && transitionFrames[slideIndex - 1] > 0
+            ? mediaRegistry.getFrame(photo, frameAt(0), "start")
+            : null,
+        id: `m${slideIndex + 1}-${index + 1}`,
+        lastFrame:
+          playFrames < slideFrames[slideIndex]
+            ? mediaRegistry.getFrame(photo, frameAt(playFrames - 1), "end")
+            : null,
+        photo,
+        playFrames,
+        slot: slotRect,
+        slotFormat: slotFormat.id,
+        slotSize: {
+          height: slotFormat.height,
+          width: slotFormat.width,
+        },
+        start: range.start,
+        type: "clip",
+      };
+    }
+
+    if (crop.motion) {
+      const slotFormat = addSlotFormat();
+      return {
+        crop,
+        id: `m${slideIndex + 1}-${index + 1}`,
+        media: mediaRegistry.getImage(photo, {
+          height: photo.height,
+          width: photo.width,
+          x: 0,
+          y: 0,
+        }),
+        photo,
+        slot: slotRect,
+        slotFormat: slotFormat.id,
+        slotSize: {
+          height: slotFormat.height,
+          width: slotFormat.width,
+        },
+        type: "animated",
+      };
+    }
+
+    const rects = drawRects(
+      slotViewport(crop, 0, photo, slotRect),
+      photo,
+      slotRect
+    );
+    if (!rects) return null;
+    return {
+      dest: rects.dest,
+      media: mediaRegistry.getImage(photo, rects.source),
+      type: "still",
+    };
+  };
+
   const slidePlacements = slides.map((slide, slideIndex): Placement[] => {
     const layout = layouts.find((l) => l.id === slide.layoutId);
     if (!layout) return [];
-    return orderSlotsByZIndex(layout).flatMap(
-      ({ index, slot }): Placement[] => {
-        const photo = photos[slide.photoIds[index]];
-        if (!photo) return [];
-        const slotRect: PixelRect = {
-          height: (slot.height / 100) * height,
-          width: (slot.width / 100) * width,
-          x: (slot.x / 100) * width,
-          y: (slot.y / 100) * height,
-        };
-        const crop = slide.slotCrops?.[index] ?? DEFAULT_SLOT_CROP;
-        const addSlotFormat = () => {
-          const slotFormat = {
-            height: Math.max(1, Math.round(slotRect.height)),
-            id: `s${slotFormats.length + 1}`,
-            width: Math.max(1, Math.round(slotRect.width)),
-          };
-          slotFormats.push(slotFormat);
-          return slotFormat;
-        };
-
-        if (isVideo(photo)) {
-          const range = clipRange(photo, crop);
-          const playFrames = Math.min(
-            slideFrames[slideIndex],
-            Math.ceil(((range.end - range.start) * fps) / BASE_FPS)
-          );
-          const slotFormat = addSlotFormat();
-          const frameAt = (frame: number) =>
-            photo.video.startTime + clipSecondsAt(range, frame, fps);
-          return [
+    const boxes = slotBoxes(layout, { height, width }, look);
+    return orderSlotsByZIndex(layout).flatMap(({ index }): Placement[] => {
+      const photo = photos[slide.photoIds[index]];
+      if (!photo) return [];
+      const slotRect = boxes[index].rect;
+      const crop = slide.slotCrops?.[index] ?? DEFAULT_SLOT_CROP;
+      const backdrop: Placement[] = needsBackdrop(look.backdrop, crop)
+        ? [
             {
-              audible: photo.video.hasAudio && !crop.muted,
-              clip: mediaRegistry.getVideo(photo),
-              crop,
-              firstFrame:
-                slideIndex > 0 && transitionFrames[slideIndex - 1] > 0
-                  ? mediaRegistry.getFrame(photo, frameAt(0), "start")
-                  : null,
-              id: `m${slideIndex + 1}-${index + 1}`,
-              lastFrame:
-                playFrames < slideFrames[slideIndex]
-                  ? mediaRegistry.getFrame(
-                      photo,
-                      frameAt(playFrames - 1),
-                      "end"
-                    )
-                  : null,
-              photo,
-              playFrames,
-              slot: slotRect,
-              slotFormat: slotFormat.id,
-              slotSize: { height: slotFormat.height, width: slotFormat.width },
-              start: range.start,
-              type: "clip",
+              dest: slotRect,
+              media: mediaRegistry.getBackdrop(photo, slotRect),
+              type: "still",
             },
-          ];
-        }
-
-        if (crop.motion) {
-          const slotFormat = addSlotFormat();
-          return [
-            {
-              crop,
-              id: `m${slideIndex + 1}-${index + 1}`,
-              media: mediaRegistry.getImage(photo, {
-                height: photo.height,
-                width: photo.width,
-                x: 0,
-                y: 0,
-              }),
-              photo,
-              slot: slotRect,
-              slotFormat: slotFormat.id,
-              slotSize: { height: slotFormat.height, width: slotFormat.width },
-              type: "animated",
-            },
-          ];
-        }
-
-        const rects = drawRects(
-          slotViewport(crop, 0, photo, slotRect),
-          photo,
-          slotRect
-        );
-        if (!rects) return [];
-        return [
-          {
-            dest: rects.dest,
-            media: mediaRegistry.getImage(photo, rects.source),
-            type: "still",
-          },
-        ];
-      }
+          ]
+        : [];
+      const placement = placeSlot(photo, slotRect, crop, slideIndex, index);
+      return [...backdrop, ...(placement ? [placement] : [])];
+    });
+  });
+  const slideOverlays = slides.map((slide) => {
+    if (look.cornerRadius <= 0) return null;
+    const layout = layouts.find((l) => l.id === slide.layoutId);
+    if (!layout || layout.slots.length === 0) return null;
+    const color =
+      backgroundFill(slide.backgroundColor ?? input.backgroundColor) ??
+      NO_FILL_COLOR;
+    return mediaRegistry.getOverlay(
+      color,
+      layout.id,
+      slotBoxes(layout, { height, width }, look),
+      { height, width }
     );
   });
 
@@ -608,12 +655,25 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
       );
       lines.push("            </video>");
     });
+    const overlay = slideOverlays[slideIndex];
+    const overlayLanes = overlay ? 1 : 0;
+    if (overlay) {
+      lines.push(
+        `            <video ${attrs({
+          duration: t(length),
+          lane: firstLane + slidePlacements[slideIndex].length,
+          name: "Rounded corners",
+          offset: "0s",
+          ref: assetId(overlay, mediaFiles),
+        })}/>`
+      );
+    }
     const title = slideTitles[slideIndex];
     if (title) {
       pushTitle(
         lines,
         title,
-        firstLane + slidePlacements[slideIndex].length,
+        firstLane + slidePlacements[slideIndex].length + overlayLanes,
         t(length),
         `${slideName(slideIndex)} caption`
       );
@@ -656,6 +716,20 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
       lines.push("          </transition>");
     }
     const connected = slideIndex === 0 ? musicClips : [];
+    const children = pulseTransformLines(
+      input.beatPulse,
+      timing.clipOffset - timing.headHandle,
+      timing.headHandle + timing.clipDuration + timing.tailHandle,
+      fps
+    );
+    for (const clip of connected) {
+      pushMusicClip(children, clip, {
+        clipSound,
+        fps,
+        parentStart: timing.headHandle - timing.clipOffset,
+        videoDuration: totalFrames / fps,
+      });
+    }
     lines.push(
       `          <ref-clip ${attrs({
         duration: t(timing.clipDuration),
@@ -668,17 +742,10 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
           ? "all"
           : "video",
         start: t(timing.headHandle),
-      })}${connected.length > 0 ? "" : "/"}>`
+      })}${children.length > 0 ? "" : "/"}>`
     );
-    if (connected.length === 0) return;
-    for (const clip of connected) {
-      pushMusicClip(lines, clip, {
-        clipSound,
-        fps,
-        parentStart: timing.headHandle - timing.clipOffset,
-        videoDuration: totalFrames / fps,
-      });
-    }
+    if (children.length === 0) return;
+    lines.push(...children);
     lines.push("          </ref-clip>");
   });
   lines.push("        </spine>");
@@ -798,13 +865,31 @@ function createMediaRegistry(photos: Record<string, Photo>) {
 
   return {
     files: () => [...byKey.values()],
+    getBackdrop(photo: Photo, size: Size): FcpxmlMediaFile {
+      const width = Math.max(1, Math.round(size.width));
+      const height = Math.max(1, Math.round(size.height));
+      return register(`${photo.id}:backdrop:${width}x${height}`, () => ({
+        backdrop: true,
+        crop: null,
+        fileName: uniqueName(`${baseName(photo)}-backdrop`, ".jpg", usedNames),
+        fill: null,
+        frameTime: null,
+        height,
+        holes: null,
+        kind: "image",
+        photoId: photo.id,
+        width,
+      }));
+    },
     getFill(color: string, width: number, height: number): FcpxmlMediaFile {
       return register(`fill:${color}`, () => ({
+        backdrop: false,
         crop: null,
         fileName: uniqueName(`background-${color.slice(1)}`, ".png", usedNames),
         fill: color,
         frameTime: null,
         height,
+        holes: null,
         kind: "image",
         photoId: "",
         width,
@@ -812,11 +897,13 @@ function createMediaRegistry(photos: Record<string, Photo>) {
     },
     getFrame(photo: Photo, time: number, label: string): FcpxmlMediaFile {
       return register(`${photo.id}@${time.toFixed(6)}`, () => ({
+        backdrop: false,
         crop: null,
         fileName: uniqueName(`${baseName(photo)}-${label}`, ".jpg", usedNames),
         fill: null,
         frameTime: time,
         height: photo.height,
+        holes: null,
         kind: "image",
         photoId: photo.id,
         width: photo.width,
@@ -834,6 +921,7 @@ function createMediaRegistry(photos: Record<string, Photo>) {
         ? `${photo.id}:${crop.x},${crop.y},${crop.width},${crop.height}`
         : photo.id;
       return register(key, () => ({
+        backdrop: false,
         crop,
         fileName: uniqueName(
           crop ? `${baseName(photo)}-crop` : baseName(photo),
@@ -843,13 +931,38 @@ function createMediaRegistry(photos: Record<string, Photo>) {
         fill: null,
         frameTime: null,
         height: crop ? crop.height : photo.height,
+        holes: null,
         kind: "image",
         photoId: photo.id,
         width: crop ? crop.width : photo.width,
       }));
     },
+    getOverlay(
+      color: string,
+      layoutId: string,
+      holes: SlotBox[],
+      frame: Size
+    ): FcpxmlMediaFile {
+      return register(`overlay:${color}:${layoutId}`, () => ({
+        backdrop: false,
+        crop: null,
+        fileName: uniqueName(
+          `corners-${sanitizeFileName(layoutId)}-${color.slice(1)}`,
+          ".png",
+          usedNames
+        ),
+        fill: color,
+        frameTime: null,
+        height: frame.height,
+        holes,
+        kind: "image",
+        photoId: "",
+        width: frame.width,
+      }));
+    },
     getVideo(photo: Photo): FcpxmlMediaFile {
       return register(`${photo.id}:video`, () => ({
+        backdrop: false,
         crop: null,
         fileName: uniqueName(
           baseName(photo),
@@ -859,6 +972,7 @@ function createMediaRegistry(photos: Record<string, Photo>) {
         fill: null,
         frameTime: null,
         height: photo.height,
+        holes: null,
         kind: "video",
         photoId: photo.id,
         width: photo.width,
@@ -986,6 +1100,54 @@ function projectFormatName(
   if (width * 9 !== height * 16) return { colorSpace: SDR_COLOR_SPACE };
   const size = width === 3840 ? "3840x2160p" : `${height}p`;
   return { name: `FFVideoFormat${size}${fps}` };
+}
+
+// Scale keyframes on a slide clip, in the clip's own time, for the frames of
+// the project timeline from `firstFrame` on. Each slide clip carries the
+// pulse for its whole length with handles, so dissolves zoom both slides.
+function pulseTransformLines(
+  pulse: BuildFcpxmlInput["beatPulse"],
+  firstFrame: number,
+  length: number,
+  fps: number
+): string[] {
+  if (!pulse || pulse.strength <= 0 || pulse.beats.length === 0) return [];
+  const lastFrame = firstFrame + length;
+  const frames = new Set([firstFrame, lastFrame]);
+  for (const beat of pulse.beats) {
+    for (const offset of PULSE_SAMPLE_OFFSETS) {
+      const frame = Math.round((beat + offset) * fps);
+      if (frame > firstFrame && frame < lastFrame) frames.add(frame);
+    }
+  }
+  const samples = [...frames]
+    .sort((a, b) => a - b)
+    .map((frame) => ({
+      frame,
+      scale: beatPulseScale(frame / fps, pulse.beats, pulse.strength),
+    }));
+  const kept = samples.filter(
+    ({ scale }, index) =>
+      index === 0 ||
+      index === samples.length - 1 ||
+      scale !== samples[index - 1].scale ||
+      scale !== samples[index + 1].scale
+  );
+  if (kept.every(({ scale }) => scale === 1)) return [];
+  const indent = "            ";
+  return [
+    `${indent}<adjust-transform scale="1 1">`,
+    `${indent}  <param name="scale">`,
+    `${indent}    <keyframeAnimation>`,
+    ...kept.map(({ frame, scale }) => {
+      const value = `${formatNumber(scale)} ${formatNumber(scale)}`;
+      const time = formatTime(frame - firstFrame, fps);
+      return `${indent}      <keyframe ${attrs({ curve: "linear", time, value })}/>`;
+    }),
+    `${indent}    </keyframeAnimation>`,
+    `${indent}  </param>`,
+    `${indent}</adjust-transform>`,
+  ];
 }
 
 function pushMusicClip(

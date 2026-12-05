@@ -301,3 +301,97 @@ describe("framing in the Final Cut project", () => {
     expect(format).not.toContain("name=");
   });
 });
+
+describe("project style in the Final Cut project", () => {
+  const styled = (
+    slides: ReturnType<typeof makeSlide>[],
+    extra: Partial<Parameters<typeof buildFcpxmlProject>[0]> = {}
+  ) =>
+    buildFcpxmlProject({
+      fps: 30,
+      height: 1080,
+      layouts: COLLAGE_LAYOUTS,
+      name: "Test",
+      photos: { p: makePhoto("p") },
+      slides,
+      width: 1920,
+      ...extra,
+    });
+  const look = { backdrop: "color" as const, collageGap: 0, cornerRadius: 0 };
+  const pair = makeSlide("pair", ["p", "p"], "split-horizontal");
+
+  it("leaves the space between photos", () => {
+    const { xml } = styled([pair], { look: { ...look, collageGap: 0.05 } });
+    expect(xml).toContain('position="-43.1944 0"');
+    expect(styled([pair], { look }).xml).toContain('position="-44.4444 0"');
+  });
+
+  it("puts a blurred copy of a fitted photo behind it", () => {
+    const fitted = {
+      ...makeSlide("fit", ["p"]),
+      slotCrops: [{ objectFit: "contain" as const, offsetX: 0, offsetY: 0 }],
+    };
+    const { mediaFiles, xml } = styled([fitted], {
+      look: { ...look, backdrop: "blur" },
+    });
+    expect(mediaFiles.find((media) => media.backdrop)).toMatchObject({
+      fileName: "p-backdrop.jpg",
+      height: 1080,
+      width: 1920,
+    });
+    expect(xml.indexOf('name="p-backdrop"')).toBeLessThan(
+      xml.indexOf('name="p"')
+    );
+    expect(
+      styled([fitted], { look }).mediaFiles.some((media) => media.backdrop)
+    ).toBe(false);
+  });
+
+  it("rounds the corners with an overlay between the photos and the caption", () => {
+    const captioned = {
+      ...pair,
+      caption: { position: "bottom" as const, text: "Hello" },
+    };
+    const { mediaFiles, xml } = styled([captioned], {
+      look: { ...look, cornerRadius: 0.04 },
+    });
+    const overlay = mediaFiles.find((media) => media.holes);
+    expect(overlay).toMatchObject({
+      fileName: "corners-split-horizontal-000000.png",
+      fill: "#000000",
+    });
+    expect(overlay?.holes).toHaveLength(2);
+    expect(element(xml, "video", 'name="Rounded corners"')).toContain(
+      'lane="3"'
+    );
+    expect(element(xml, "title", 'name="Slide 1 caption"')).toContain(
+      'lane="4"'
+    );
+    expect(
+      styled([captioned], { look }).mediaFiles.some((media) => media.holes)
+    ).toBe(false);
+  });
+
+  it("zooms each slide on the beats, in the slide's own time", () => {
+    const { xml } = styled([makeSlide("a", ["p"]), makeSlide("b", ["p"])], {
+      beatPulse: { beats: [1, 2.7, 4], strength: 0.05 },
+    });
+    const [first, second] = xml
+      .split("<ref-clip")
+      .filter((part) => part.includes('name="Slide '))
+      .slice(-2);
+    const peak = (time: string) => `time="${time}" value="1.05 1.05"`;
+    expect(first).toContain(peak("3000/3000s"));
+    expect(first).toContain(peak("8100/3000s"));
+    expect(first).not.toContain(peak("12000/3000s"));
+    expect(second).toContain(peak("600/3000s"));
+    expect(second).toContain(peak("4500/3000s"));
+  });
+
+  it("adds no keyframes without a pulse", () => {
+    const { xml } = styled([makeSlide("a", ["p"])], {
+      beatPulse: { beats: [1, 2], strength: 0 },
+    });
+    expect(xml).not.toContain("<keyframe ");
+  });
+});

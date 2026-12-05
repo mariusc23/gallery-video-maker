@@ -3,6 +3,9 @@ import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import type { CollageLayout, Photo, Slide } from "@/types";
 import type { MeasureText } from "@/utils/captionLayout";
 
+import { sortedTimelineBeats } from "@/audio/beatPulse";
+import { renderBackdrop } from "@/utils/drawBackdrop";
+
 import type { ExportOptions, ExportProgress } from "../types";
 
 import { resolutionFor } from "../types";
@@ -56,12 +59,18 @@ export class FcpxmlExporter {
       return { audioChannels, audioRate, extension, track };
     });
 
+    const { omitFinalCutPulse, settings } = this.options;
     const project = buildFcpxmlProject({
-      backgroundColor: this.options.settings?.backgroundColor,
-      captionStyle: this.options.settings?.captionStyle,
+      backgroundColor: settings?.backgroundColor,
+      beatPulse: {
+        beats: sortedTimelineBeats(this.options.audioTracks ?? []),
+        strength: omitFinalCutPulse ? 0 : (settings?.beatPulse ?? 0),
+      },
+      captionStyle: settings?.captionStyle,
       fps: this.options.fps,
       height,
       layouts,
+      look: settings,
       measureText: canvasMeasure(),
       music,
       name: BUNDLE_NAME,
@@ -106,6 +115,29 @@ export class FcpxmlExporter {
   }
 }
 
+async function backdropToJpeg(
+  media: FcpxmlMediaFile,
+  photo: Photo
+): Promise<Uint8Array> {
+  const img = new Image();
+  img.src = photo.kind === "video" ? photo.thumbnail : photo.url;
+  await img.decode();
+  const canvas = renderBackdrop(img, media);
+  return canvasBytes(canvas, "image/jpeg", CROP_JPEG_QUALITY);
+}
+
+async function canvasBytes(
+  canvas: HTMLCanvasElement,
+  type: string,
+  quality?: number
+): Promise<Uint8Array> {
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, type, quality)
+  );
+  if (!blob) throw new Error(`Failed to encode a ${type} image`);
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
 function canvasMeasure(): MeasureText {
   const ctx = document.createElement("canvas").getContext("2d")!;
   return (text, font) => {
@@ -135,12 +167,7 @@ async function cropToJpeg(url: string, crop: PixelRect): Promise<Uint8Array> {
       crop.width,
       crop.height
     );
-
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/jpeg", CROP_JPEG_QUALITY)
-  );
-  if (!blob) throw new Error("Failed to encode cropped image");
-  return new Uint8Array(await blob.arrayBuffer());
+  return canvasBytes(canvas, "image/jpeg", CROP_JPEG_QUALITY);
 }
 
 async function fillToPng(media: FcpxmlMediaFile): Promise<Uint8Array> {
@@ -150,11 +177,16 @@ async function fillToPng(media: FcpxmlMediaFile): Promise<Uint8Array> {
   const ctx = canvas.getContext("2d")!;
   ctx.fillStyle = media.fill!;
   ctx.fillRect(0, 0, media.width, media.height);
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/png")
-  );
-  if (!blob) throw new Error("Failed to encode a background image");
-  return new Uint8Array(await blob.arrayBuffer());
+  if (media.holes) {
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = "#000000";
+    for (const { radius, rect } of media.holes) {
+      ctx.beginPath();
+      ctx.roundRect(rect.x, rect.y, rect.width, rect.height, radius);
+      ctx.fill();
+    }
+  }
+  return canvasBytes(canvas, "image/png");
 }
 
 async function frameToJpeg(photo: Photo, time: number): Promise<Uint8Array> {
@@ -172,11 +204,7 @@ async function frameToJpeg(photo: Photo, time: number): Promise<Uint8Array> {
     canvas.width = frame.canvas.width;
     canvas.height = frame.canvas.height;
     canvas.getContext("2d")!.drawImage(frame.canvas, 0, 0);
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/jpeg", CROP_JPEG_QUALITY)
-    );
-    if (!blob) throw new Error("Failed to encode a video frame");
-    return new Uint8Array(await blob.arrayBuffer());
+    return canvasBytes(canvas, "image/jpeg", CROP_JPEG_QUALITY);
   } finally {
     input.dispose();
   }
@@ -187,6 +215,7 @@ async function readMedia(
   photo: Photo
 ): Promise<Uint8Array> {
   if (media.fill) return fillToPng(media);
+  if (media.backdrop) return backdropToJpeg(media, photo);
   if (media.frameTime !== null) return frameToJpeg(photo, media.frameTime);
   if (media.kind === "video")
     return readFinalCutClip(photo.file, media.fileName);

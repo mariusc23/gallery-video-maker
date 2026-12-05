@@ -64,6 +64,7 @@ export interface ExportOptions {
   audioTracks?: AudioTrack[];
   fps: ExportFps;
   maxBitrate?: number; // video bits per second, to keep the file under a size
+  omitFinalCutPulse?: boolean;
   resolution: ExportResolution;
   settings?: ProjectSettings;
 }

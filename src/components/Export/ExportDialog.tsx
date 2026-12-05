@@ -54,8 +54,14 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
   const [resolution, setResolution] = useState<ExportResolution>("1080p");
   const [fps, setFps] = useState<ExportFps>(30);
   const [presetId, setPresetId] = useState("custom");
+  const [includePulse, setIncludePulse] = useState(true);
   const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
   const changeFrame = useGalleryStore((state) => state.changeFrame);
+  const hasBeatPulse = useGalleryStore(
+    (state) =>
+      state.settings.beatPulse > 0 &&
+      state.audioTracks.some((track) => (track.beats?.length ?? 0) > 0)
+  );
   const durationSeconds = useGalleryStore(
     (state) =>
       state.slides.reduce((sum, slide) => sum + slide.duration, 0) / state.fps
@@ -76,7 +82,10 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
   } = useExport();
 
   const handleExport = () => {
-    startExport(format, chosenResolution, chosenFps, check?.maxBitrate);
+    startExport(format, chosenResolution, chosenFps, {
+      maxBitrate: check?.maxBitrate,
+      omitFinalCutPulse: !includePulse,
+    });
   };
 
   const handleClose = () => {
@@ -129,6 +138,36 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
                   </SelectContent>
                 </Select>
               </div>
+
+              {format === "fcpxml" && hasBeatPulse && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Beat pulse</label>
+                  <div className="flex gap-2">
+                    <Button
+                      aria-pressed={includePulse}
+                      className="flex-1"
+                      onClick={() => setIncludePulse(true)}
+                      size="sm"
+                      variant={includePulse ? "default" : "outline"}
+                    >
+                      Include as keyframes
+                    </Button>
+                    <Button
+                      aria-pressed={!includePulse}
+                      className="flex-1"
+                      onClick={() => setIncludePulse(false)}
+                      size="sm"
+                      variant={includePulse ? "outline" : "default"}
+                    >
+                      Leave out
+                    </Button>
+                  </div>
+                  <p className="text-muted-foreground text-xs">
+                    Each slide gets scale keyframes on the beats. Leave the
+                    pulse out to add your own effects in Final Cut.
+                  </p>
+                </div>
+              )}
 
               {format === "video" && (
                 <div className="space-y-2">

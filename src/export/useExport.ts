@@ -38,7 +38,7 @@ export function useExport() {
       format: ExportFormat,
       resolution: ExportResolution,
       fps: ExportFps,
-      maxBitrate?: number
+      extra: Pick<ExportOptions, "maxBitrate" | "omitFinalCutPulse"> = {}
     ) => {
       if (slides.length === 0) {
         console.error("No slides to export");
@@ -69,7 +69,7 @@ export function useExport() {
         aspectRatio: settings.aspectRatio,
         audioTracks,
         fps,
-        maxBitrate,
+        ...extra,
         resolution,
         settings,
       };
