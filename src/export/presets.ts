@@ -16,6 +16,7 @@ export interface PresetCheck {
   frameMismatch: boolean;
   lengthNote?: string;
   maxBitrate?: number;
+  sizeNote?: string;
 }
 
 const MB = 1024 * 1024;
@@ -88,20 +89,22 @@ export function checkPreset(
 ): PresetCheck {
   const { durationSeconds } = project;
   const note = preset.lengthNote;
-  return {
+  const check: PresetCheck = {
     frameMismatch: preset.aspectRatio !== project.aspectRatio,
     lengthNote: note && durationSeconds > note.seconds ? note.text : undefined,
-    maxBitrate:
-      preset.maxBytes && durationSeconds > 0
-        ? Math.max(
-            MIN_VIDEO_BITRATE,
-            Math.floor(
-              (preset.maxBytes * 8 * SIZE_SAFETY) / durationSeconds -
-                audioBitrate
-            )
-          )
-        : undefined,
   };
+  if (!preset.maxBytes || durationSeconds <= 0) return check;
+  const fitting = Math.floor(
+    (preset.maxBytes * 8 * SIZE_SAFETY) / durationSeconds - audioBitrate
+  );
+  check.maxBitrate = Math.max(MIN_VIDEO_BITRATE, fitting);
+  if (fitting < MIN_VIDEO_BITRATE) {
+    const megabytes = Math.round(
+      ((check.maxBitrate + audioBitrate) * durationSeconds) / 8 / MB
+    );
+    check.sizeNote = `At this length the file is about ${megabytes} MB, more than the ${Math.round(preset.maxBytes / MB)} MB that ${preset.label} accepts. Make the video shorter.`;
+  }
+  return check;
 }
 
 export function findPreset(id: string): ExportPreset | undefined {

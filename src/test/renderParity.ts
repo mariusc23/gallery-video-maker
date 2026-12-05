@@ -80,8 +80,6 @@ export async function exportPixels({
   return renderer.getContext().getImageData(0, 0, size.width, size.height);
 }
 
-// A test image that looks different when it is mirrored, turned or moved:
-// four colored quarters, a gradient and a dark mark near the top-left corner.
 // Standard deviation of luminance, 0-255. A frame of one flat color gives 0.
 export function luminanceSpread(image: ImageData): number {
   let sum = 0;
@@ -99,6 +97,8 @@ export function luminanceSpread(image: ImageData): number {
   return Math.sqrt(Math.max(0, sumOfSquares / pixels - mean * mean));
 }
 
+// A test image that looks different when it is mirrored, turned or moved:
+// four colored quarters, a gradient and a dark mark near the top-left corner.
 export async function makeTestPhoto(
   id: string,
   width: number,

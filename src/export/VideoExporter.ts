@@ -249,6 +249,7 @@ export class VideoExporter {
           this.updateProgress(onProgress, currentFrame, totalFrames, startTime);
         }
       }
+      this.renderer.releaseSlide(slide.id);
     }
 
     // Stop recording and wait for final data

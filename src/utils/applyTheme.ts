@@ -54,7 +54,7 @@ export function applyTheme(
         rest,
         photo,
         variant++,
-        slideSlotAspect(slide, slot, aspect)
+        slideSlotAspect(slide, slot, aspect, settings)
       );
       return motion ? { ...rest, motion } : rest;
     });

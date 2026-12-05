@@ -68,12 +68,6 @@ export class CanvasRenderer {
     this.ctx.fillRect(0, 0, this.width, this.height);
   }
 
-  clearSlotSources(slideId: string): void {
-    for (const key of [...this.slotSources.keys()]) {
-      if (key.startsWith(`${slideId}:`)) this.slotSources.delete(key);
-    }
-  }
-
   getCanvas(): HTMLCanvasElement {
     return this.canvas;
   }
@@ -103,6 +97,14 @@ export class CanvasRenderer {
       this.imageCache.set(photo.id, img);
     });
     await Promise.all(loadPromises);
+  }
+
+  releaseSlide(slideId: string): void {
+    for (const cache of [this.slotSources, this.backdrops]) {
+      for (const key of [...cache.keys()]) {
+        if (key.startsWith(`${slideId}:`)) cache.delete(key);
+      }
+    }
   }
 
   renderSlide(
@@ -149,11 +151,11 @@ export class CanvasRenderer {
   }
 
   private backdropFor(
-    photoId: string,
+    slotKey: string,
     image: HTMLImageElement,
     rect: Rect
   ): HTMLCanvasElement {
-    const key = `${photoId}:${Math.round(rect.width)}x${Math.round(rect.height)}`;
+    const key = `${slotKey}:${Math.round(rect.width)}x${Math.round(rect.height)}`;
     let backdrop = this.backdrops.get(key);
     if (!backdrop) {
       backdrop = renderBackdrop(image, rect);
@@ -194,7 +196,7 @@ export class CanvasRenderer {
       if (image && needsBackdrop(this.look.backdrop, crop)) {
         const { height, width, x, y } = box.rect;
         ctx.drawImage(
-          this.backdropFor(photoId, image, box.rect),
+          this.backdropFor(`${slide.id}:${idx}`, image, box.rect),
           x,
           y,
           width,

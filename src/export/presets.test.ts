@@ -49,4 +49,19 @@ describe("checkPreset", () => {
     );
     expect(maxBitrate).toBeUndefined();
   });
+
+  it("warns when the video is too long to fit the size limit", () => {
+    const short = checkPreset(
+      preset("whatsapp-chat"),
+      { aspectRatio: "16:9", durationSeconds: 300 },
+      192_000
+    );
+    const long = checkPreset(
+      preset("whatsapp-chat"),
+      { aspectRatio: "16:9", durationSeconds: 1800 },
+      192_000
+    );
+    expect(short.sizeNote).toBeUndefined();
+    expect(long.sizeNote).toMatch(/about 127 MB, more than the 64 MB/);
+  });
 });

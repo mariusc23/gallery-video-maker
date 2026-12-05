@@ -214,7 +214,9 @@ export function ArrangeByDateDialog({
             {isLoadingPlaces && " · Loading place names…"}
             {usesPlaces &&
               places.failed &&
-              " · Place names are not available, so titles show dates only"}
+              (options.titlePerDay
+                ? " · Place names are not available, so titles show dates only"
+                : " · Place names are not available, so there are no titles")}
           </p>
         </div>
 

@@ -30,7 +30,8 @@ export function BatchMotionControls() {
           selected,
           photos,
           preset,
-          frameAspect(settings.aspectRatio)
+          frameAspect(settings.aspectRatio),
+          settings
         )) {
           updateSlide(slide.id, { slotCrops: slide.slotCrops });
         }

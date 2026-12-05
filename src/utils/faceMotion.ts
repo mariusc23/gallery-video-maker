@@ -1,6 +1,7 @@
 import type {
   FaceBox,
   MotionFrame,
+  ObjectFit,
   Photo,
   SlotCropConfig,
   SlotMotion,
@@ -9,7 +10,8 @@ import type {
 import { clampOffset } from "./cropUtils";
 import { viewportRect } from "./framing";
 
-// Share of the viewport height that one face fills at the close framing.
+// Share of the viewport, on its tighter axis, that one face fills at the
+// close framing.
 const FACE_SHARE = 0.4;
 // Share of the viewport that a group of faces fills at the close framing.
 const GROUP_SHARE = 0.75;
@@ -41,6 +43,7 @@ export function faceMotion(
     scale: 1,
   };
   const faces = photo?.faces ?? [];
+  const fit = crop.objectFit;
   const forward = variant % 2 === 0;
   const ordered = (motion: SlotMotion): SlotMotion =>
     forward ? motion : { end: motion.start, start: motion.end };
@@ -48,17 +51,17 @@ export function faceMotion(
   if (!photo || faces.length === 0) {
     const center = photo?.faceCenter;
     const close = center
-      ? framingAround(photo, slotAspect, center, NO_FACE_SCALE)
+      ? framingAround(photo, slotAspect, center, NO_FACE_SCALE, fit)
       : { ...wide, scale: NO_FACE_SCALE };
     return ordered({ end: close, start: wide });
   }
 
-  const pan = panBetweenFaces(photo, faces, slotAspect);
+  const pan = panBetweenFaces(photo, faces, slotAspect, fit);
   if (pan) return ordered(pan);
 
   const group = boundingBox(faces);
-  const scale = scaleToFit(photo, slotAspect, group, GROUP_SHARE);
-  const close = framingAround(photo, slotAspect, centerOf(group), scale);
+  const scale = scaleToFit(photo, slotAspect, group, GROUP_SHARE, fit);
+  const close = framingAround(photo, slotAspect, centerOf(group), scale, fit);
   return ordered({ end: close, start: wide });
 }
 
@@ -68,14 +71,13 @@ export function framingAround(
   photo: Pick<Photo, "height" | "width">,
   slotAspect: number,
   point: Point,
-  scale: number
+  scale: number,
+  fit: ObjectFit = "cover"
 ): MotionFrame {
-  const viewport = viewportRect(
-    "cover",
-    { offsetX: 0, offsetY: 0, scale },
-    photo,
-    { height: 1, width: slotAspect }
-  );
+  const viewport = viewportRect(fit, { offsetX: 0, offsetY: 0, scale }, photo, {
+    height: 1,
+    width: slotAspect,
+  });
   const offsetOnAxis = (center: number, length: number, image: number) => {
     const free = image - length;
     if (free <= 0) return 0;
@@ -103,7 +105,8 @@ function centerOf(box: FaceBox): Point {
 function panBetweenFaces(
   photo: Photo,
   faces: FaceBox[],
-  slotAspect: number
+  slotAspect: number,
+  fit: ObjectFit
 ): null | SlotMotion {
   if (faces.length < 2) return null;
   const centers = faces.map(centerOf);
@@ -118,10 +121,10 @@ function panBetweenFaces(
   const first = sorted[0];
   const last = sorted[sorted.length - 1];
   const scale = Math.min(
-    scaleToFit(photo, slotAspect, first, FACE_SHARE),
-    scaleToFit(photo, slotAspect, last, FACE_SHARE)
+    scaleToFit(photo, slotAspect, first, FACE_SHARE, fit),
+    scaleToFit(photo, slotAspect, last, FACE_SHARE, fit)
   );
-  const view = viewportRect("cover", { offsetX: 0, offsetY: 0, scale }, photo, {
+  const view = viewportRect(fit, { offsetX: 0, offsetY: 0, scale }, photo, {
     height: 1,
     width: slotAspect,
   });
@@ -131,8 +134,8 @@ function panBetweenFaces(
     group.height * photo.height <= GROUP_FITS_SHARE * view.height;
   if (groupFits) return null;
   return {
-    end: framingAround(photo, slotAspect, centerOf(last), scale),
-    start: framingAround(photo, slotAspect, centerOf(first), scale),
+    end: framingAround(photo, slotAspect, centerOf(last), scale, fit),
+    start: framingAround(photo, slotAspect, centerOf(first), scale, fit),
   };
 }
 
@@ -142,14 +145,13 @@ function scaleToFit(
   photo: Photo,
   slotAspect: number,
   box: FaceBox,
-  share: number
+  share: number,
+  fit: ObjectFit
 ): number {
-  const base = viewportRect(
-    "cover",
-    { offsetX: 0, offsetY: 0, scale: 1 },
-    photo,
-    { height: 1, width: slotAspect }
-  );
+  const base = viewportRect(fit, { offsetX: 0, offsetY: 0, scale: 1 }, photo, {
+    height: 1,
+    width: slotAspect,
+  });
   const fitHeight = (share * base.height) / (box.height * photo.height);
   const fitWidth = (share * base.width) / (box.width * photo.width);
   const scale = Math.min(fitHeight, fitWidth);

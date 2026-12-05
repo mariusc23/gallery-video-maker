@@ -72,8 +72,12 @@ export function createPlaceLookup(data: PlaceData): PlaceLookup {
 }
 
 export function loadPlaceLookup(): Promise<PlaceLookup> {
-  loading ??= import("@/data/places.json").then((module) =>
-    createPlaceLookup(module.default as unknown as PlaceData)
+  loading ??= import("@/data/places.json").then(
+    (module) => createPlaceLookup(module.default as unknown as PlaceData),
+    (error: unknown) => {
+      loading = null;
+      throw error;
+    }
   );
   return loading;
 }

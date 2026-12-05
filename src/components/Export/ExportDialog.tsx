@@ -297,6 +297,7 @@ function PresetSummary({
       <p>
         {size.width}×{size.height} at {preset.fps} fps
         {check.maxBitrate &&
+          !check.sizeNote &&
           `, kept under ${Math.round(preset.maxBytes! / (1024 * 1024))} MB`}
       </p>
       {check.frameMismatch && (
@@ -308,6 +309,9 @@ function PresetSummary({
             Switch frame
           </Button>
         </div>
+      )}
+      {check.sizeNote && (
+        <p className="text-amber-700 dark:text-amber-400">{check.sizeNote}</p>
       )}
       {check.lengthNote && (
         <p className="text-amber-700 dark:text-amber-400">{check.lengthNote}</p>

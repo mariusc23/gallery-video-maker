@@ -51,7 +51,8 @@ const SILENT_DB = -96;
 // sampled this often, in output frames.
 const MOTION_KEYFRAME_STEP = 6;
 // Seconds from each beat at which the pulse is sampled, so that straight
-// lines between the keyframes follow the quick rise and the slow fall.
+// lines between the keyframes follow the quick rise and the slow fall. The
+// sample before the beat rounds down to a frame before the rise starts.
 const PULSE_SAMPLE_OFFSETS = [-0.04, 0, 0.06, 0.15, 0.36];
 const NO_FILL_COLOR = "#000000";
 
@@ -1116,7 +1117,8 @@ function pulseTransformLines(
   const frames = new Set([firstFrame, lastFrame]);
   for (const beat of pulse.beats) {
     for (const offset of PULSE_SAMPLE_OFFSETS) {
-      const frame = Math.round((beat + offset) * fps);
+      const seconds = (beat + offset) * fps;
+      const frame = offset < 0 ? Math.floor(seconds) : Math.round(seconds);
       if (frame > firstFrame && frame < lastFrame) frames.add(frame);
     }
   }

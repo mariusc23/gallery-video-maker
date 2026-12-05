@@ -50,11 +50,8 @@ import { beginPointerGesture, recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { DEFAULT_SLOT_CROP } from "@/types";
 import { clipSlideDuration, isVideo } from "@/utils/clipTiming";
-import {
-  getInitialSlotCrop,
-  getSlotCropConfig,
-  slotAspectRatio,
-} from "@/utils/cropUtils";
+import { getInitialSlotCrop, getSlotCropConfig } from "@/utils/cropUtils";
+import { slideSlotAspect } from "@/utils/motionEditing";
 import { moveMotion } from "@/utils/motionPresets";
 
 import { VideoBadge } from "../MediaLibrary/VideoBadge";
@@ -81,6 +78,8 @@ export function SlideEditor() {
   const deleteSlides = useGalleryStore((state) => state.deleteSlides);
   const photos = useGalleryStore((state) => state.photos);
   const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
+  const collageGap = useGalleryStore((state) => state.settings.collageGap);
+  const cornerRadius = useGalleryStore((state) => state.settings.cornerRadius);
   const currentSlide = slides.find((s) => s.id === currentSlideId);
 
   const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
@@ -632,14 +631,12 @@ export function SlideEditor() {
             open={cropEditorOpen}
             photo={photos[currentSlide.photoIds[cropEditorSlotIndex]]}
             slideDuration={currentSlide.duration}
-            slotAspect={
-              layout?.slots[cropEditorSlotIndex]
-                ? slotAspectRatio(
-                    layout.slots[cropEditorSlotIndex],
-                    frameAspect(aspectRatio)
-                  )
-                : frameAspect(aspectRatio)
-            }
+            slotAspect={slideSlotAspect(
+              currentSlide,
+              cropEditorSlotIndex,
+              frameAspect(aspectRatio),
+              { collageGap, cornerRadius }
+            )}
           />
         )}
     </div>

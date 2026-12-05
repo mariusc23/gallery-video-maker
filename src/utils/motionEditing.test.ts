@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { makePhoto, makeSlide } from "@/test/fixtures";
 
-import { applyMotionToSlides, directedMotion } from "./motionEditing";
+import {
+  applyMotionToSlides,
+  directedMotion,
+  slideSlotAspect,
+} from "./motionEditing";
 
 const crop = { objectFit: "cover" as const, offsetX: 0.2, offsetY: -0.4 };
 
@@ -72,5 +76,18 @@ describe("applyMotionToSlides", () => {
     );
     expect(slide.slotCrops?.[0].motion).toBeUndefined();
     expect(slide.slotCrops?.[1]).not.toHaveProperty("motion");
+  });
+});
+
+describe("slideSlotAspect", () => {
+  const pair = makeSlide("pair", ["a", "b"], "split-horizontal");
+
+  it("is the aspect of the slot in the frame", () => {
+    expect(slideSlotAspect(pair, 0, 16 / 9)).toBeCloseTo(960 / 1080);
+  });
+
+  it("follows the space between photos", () => {
+    const look = { collageGap: 0.06, cornerRadius: 0 };
+    expect(slideSlotAspect(pair, 0, 16 / 9, look)).toBeCloseTo(862.8 / 950.4);
   });
 });

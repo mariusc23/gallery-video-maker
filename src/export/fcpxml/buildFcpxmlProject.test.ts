@@ -394,4 +394,12 @@ describe("project style in the Final Cut project", () => {
     });
     expect(xml).not.toContain("<keyframe ");
   });
+
+  it("rests at full size until the rise just before a beat", () => {
+    const { xml } = styled([makeSlide("a", ["p"])], {
+      beatPulse: { beats: [1], strength: 0.04 },
+    });
+    expect(xml).toContain('time="2800/3000s" value="1 1"');
+    expect(xml).toContain('time="3000/3000s" value="1.04 1.04"');
+  });
 });

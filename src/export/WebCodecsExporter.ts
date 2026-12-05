@@ -211,7 +211,7 @@ export class WebCodecsExporter {
     const release = (slide: Slide, readers: SlideReaders) => {
       for (const reader of readers.values()) reader.close();
       openReaderSets.delete(readers);
-      renderer.clearSlotSources(slide.id);
+      renderer.releaseSlide(slide.id);
     };
 
     try {
