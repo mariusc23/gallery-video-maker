@@ -1,19 +1,17 @@
 import { useState } from "react";
 
+import { Field, Hint } from "@/components/Layout/Panel";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
-const BEATS_PER_SLIDE = [1, 2, 4, 8];
+const BEATS_PER_SLIDE = ["1", "2", "4", "8"].map((value) => ({
+  label: value,
+  value,
+}));
 
 export function FitToBeatsControl() {
-  const [beatsPerSlide, setBeatsPerSlide] = useState(4);
+  const [beatsPerSlide, setBeatsPerSlide] = useState("4");
   const beatTrack = useGalleryStore((state) =>
     state.audioTracks.find((track) => (track.beats?.length ?? 0) > 0)
   );
@@ -24,50 +22,44 @@ export function FitToBeatsControl() {
   const slideCount = useGalleryStore((state) => state.slides.length);
   const selectedSlideIds = useGalleryStore((state) => state.selectedSlideIds);
   const fitSlidesToBeats = useGalleryStore((state) => state.fitSlidesToBeats);
+  const count = Number(beatsPerSlide);
 
   return (
-    <div className="space-y-2 rounded-md border p-3">
-      <div className="text-sm font-medium">Fit slides to beats</div>
-      <p className="text-muted-foreground text-xs">
-        {beatTrackCount > 1
-          ? "Uses the beats of all songs. Clip slides keep their length."
-          : beatTrack
-            ? `Uses the beats of ${beatTrack.name}${beatTrack.bpm ? ` (${beatTrack.bpm} BPM)` : ""}. Clip slides keep their length.`
-            : "Detect the beats of a track first."}
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          disabled={!beatTrack}
-          onValueChange={(value) => setBeatsPerSlide(Number(value))}
-          value={String(beatsPerSlide)}
-        >
-          <SelectTrigger aria-label="Beats per slide" className="h-8 w-40">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {BEATS_PER_SLIDE.map((count) => (
-              <SelectItem key={count} value={String(count)}>
-                {count} {count === 1 ? "beat" : "beats"} per slide
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+    <Field label="Beats per slide">
+      <SegmentedControl
+        aria-label="Beats per slide"
+        disabled={!beatTrack}
+        onChange={setBeatsPerSlide}
+        options={BEATS_PER_SLIDE}
+        value={beatsPerSlide}
+      />
+      <div className="flex gap-2">
         <Button
+          className="flex-1"
           disabled={!beatTrack || slideCount === 0}
-          onClick={() => fitSlidesToBeats(beatsPerSlide)}
+          onClick={() => fitSlidesToBeats(count)}
           size="sm"
+          variant="secondary"
         >
           Fit all slides
         </Button>
         <Button
+          className="flex-1"
           disabled={!beatTrack || selectedSlideIds.size === 0}
-          onClick={() => fitSlidesToBeats(beatsPerSlide, selectedSlideIds)}
+          onClick={() => fitSlidesToBeats(count, selectedSlideIds)}
           size="sm"
-          variant="outline"
+          variant="secondary"
         >
-          Fit selected ({selectedSlideIds.size})
+          Fit {selectedSlideIds.size || ""} selected
         </Button>
       </div>
-    </div>
+      <Hint>
+        {beatTrackCount > 1
+          ? "Uses the beats of all songs. Clip slides keep their length."
+          : beatTrack
+            ? `Uses the beats of ${beatTrack.name}${beatTrack.bpm ? ` (${beatTrack.bpm} BPM)` : ""}. Clip slides keep their length.`
+            : "Detect the beats of a song first."}
+      </Hint>
+    </Field>
   );
 }

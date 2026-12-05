@@ -2,15 +2,15 @@ import type { Theme } from "@/data/themes";
 
 import { cn } from "@/lib/utils";
 
-const SWATCH_HEIGHT = 56;
-
 export function ThemeSwatch({
   aspect,
   className,
+  height = 56,
   theme,
 }: {
   aspect: number;
   className?: string;
+  height?: number;
   theme: Theme;
 }) {
   const { captionStyle } = theme;
@@ -23,8 +23,8 @@ export function ThemeSwatch({
       )}
       style={{
         backgroundColor: theme.backgroundColor,
-        height: SWATCH_HEIGHT,
-        width: Math.round(SWATCH_HEIGHT * aspect),
+        height,
+        width: Math.round(height * aspect),
       }}
     >
       <div

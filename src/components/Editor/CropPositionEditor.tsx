@@ -165,8 +165,8 @@ export function CropPositionEditor({
               </p>
             ) : objectFit === "contain" && !motion ? (
               <p>
-                The whole picture is shown. Switch to Cover mode to crop it, or
-                turn on motion to zoom in.
+                The whole picture is shown. Switch to Fill to crop it, or turn
+                on motion to zoom in.
               </p>
             ) : (
               <p>This fits the slot exactly. Zoom in to choose a part of it.</p>

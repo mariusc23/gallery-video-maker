@@ -18,11 +18,13 @@ export function ColorField({
   const id = useId();
   return (
     <div className="flex items-center justify-between gap-2">
-      <Label htmlFor={id}>{label}</Label>
+      <Label className="text-xs" htmlFor={id}>
+        {label}
+      </Label>
       <div className="flex items-center gap-2">
         {children}
         <input
-          className="border-input h-8 w-12 cursor-pointer rounded border bg-transparent p-0.5"
+          className="border-input h-7 w-10 cursor-pointer rounded-md border bg-transparent p-0.5"
           id={id}
           onChange={(e) => onChange(e.target.value)}
           type="color"

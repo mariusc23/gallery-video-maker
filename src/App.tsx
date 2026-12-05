@@ -1,31 +1,36 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 
+import { importFiles } from "@/app/importFiles";
 import { launchAction } from "@/app/launch";
 import { useDocumentTitle } from "@/app/useDocumentTitle";
+import { useEditorShortcuts } from "@/app/useEditorShortcuts";
+import { useFileDrop } from "@/app/useFileDrop";
 import { useLaunchQueue } from "@/app/useLaunchQueue";
 import { useRecentProjectsSync } from "@/app/useRecentProjectsSync";
 import { useShortcuts } from "@/app/useShortcuts";
 import { useUndoShortcuts } from "@/app/useUndoShortcuts";
 import { useUnsavedChangesWarning } from "@/app/useUnsavedChangesWarning";
+import { useWorkspace } from "@/app/workspace";
 import { MakeVideoDialog } from "@/components/Draft/MakeVideoDialog";
-import { SlideEditor } from "@/components/Editor/SlideEditor";
-import { MainLayout } from "@/components/Layout/MainLayout";
-import { MediaLibraryDialog } from "@/components/MediaLibrary/MediaLibraryDialog";
-import { MusicDialog } from "@/components/Music/MusicDialog";
-import { Navbar } from "@/components/Navbar";
-import { PreviewPanel } from "@/components/Preview/PreviewPanel";
+import { Inspector } from "@/components/Editor/Inspector";
+import { DropOverlay } from "@/components/Layout/DropOverlay";
+import { SideRail } from "@/components/Layout/SideRail";
+import { MediaPanel } from "@/components/MediaLibrary/MediaPanel";
+import { MusicPanel } from "@/components/Music/MusicPanel";
+import { Stage } from "@/components/Preview/Stage";
 import { LoadConfirmDialog } from "@/components/Project/LoadConfirmDialog";
 import {
   LoadProjectDialog,
   type OpenedProjectFile,
 } from "@/components/Project/LoadProjectDialog";
-import { TimelineSidebar } from "@/components/Timeline/TimelineSidebar";
+import { StylePanel } from "@/components/Themes/StylePanel";
+import { Timeline } from "@/components/Timeline/Timeline";
+import { TopBar } from "@/components/TopBar/TopBar";
 import { startAutosave } from "@/project/autosave";
 import { saveProject } from "@/project/saveProject";
 import { PROJECT_FILE_EXTENSION } from "@/project/types";
 import { hasContent } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
-import { isMediaFile } from "@/utils/videoUtils";
 
 const ExportDialog = lazy(() =>
   import("@/components/Export/ExportDialog").then((module) => ({
@@ -33,10 +38,14 @@ const ExportDialog = lazy(() =>
   }))
 );
 
+const SIDE_PANELS = {
+  media: MediaPanel,
+  music: MusicPanel,
+  style: StylePanel,
+};
+
 function App() {
-  const [isMediaLibraryOpen, setIsMediaLibraryOpen] = useState(false);
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
-  const [isMusicOpen, setIsMusicOpen] = useState(false);
   const [isMakeVideoOpen, setIsMakeVideoOpen] = useState(false);
   const [isLoadDialogOpen, setIsLoadDialogOpen] = useState(
     launchAction === "open"
@@ -44,27 +53,17 @@ function App() {
   const [isLoadConfirmOpen, setIsLoadConfirmOpen] = useState(false);
   const [pendingProject, setPendingProject] =
     useState<null | OpenedProjectFile>(null);
-  const [initialSelectedPhotoIds, setInitialSelectedPhotoIds] = useState<
-    string[]
-  >([]);
+  const panel = useWorkspace((state) => state.panel);
+  const SidePanelContent = panel ? SIDE_PANELS[panel] : null;
 
   useDocumentTitle();
   useUnsavedChangesWarning();
   useRecentProjectsSync();
   useUndoShortcuts();
+  useEditorShortcuts();
 
   useEffect(() => {
     void startAutosave({ fresh: launchAction !== null });
-  }, []);
-
-  const handleOpenMediaLibrary = () => {
-    setInitialSelectedPhotoIds([]);
-    setIsMediaLibraryOpen(true);
-  };
-
-  const handleOpenMediaLibraryWithPhotos = useCallback((photoIds: string[]) => {
-    setInitialSelectedPhotoIds(photoIds);
-    setIsMediaLibraryOpen(true);
   }, []);
 
   const handleLoadProject = useCallback(() => {
@@ -80,30 +79,7 @@ function App() {
     []
   );
 
-  const handleLaunch = useCallback(
-    async (handles: readonly FileSystemFileHandle[]) => {
-      const projectHandle = handles.find((handle) =>
-        handle.name.toLowerCase().endsWith(PROJECT_FILE_EXTENSION)
-      );
-      if (projectHandle) {
-        setPendingProject({
-          file: await projectHandle.getFile(),
-          handle: projectHandle,
-        });
-        handleLoadProject();
-        return;
-      }
-
-      const files = (
-        await Promise.all(handles.map((handle) => handle.getFile()))
-      ).filter(isMediaFile);
-      const photoIds = await useGalleryStore.getState().addPhotos(files);
-      if (photoIds.length > 0) handleOpenMediaLibraryWithPhotos(photoIds);
-    },
-    [handleLoadProject, handleOpenMediaLibraryWithPhotos]
-  );
-
-  const handleOpenRecentProject = useCallback(
+  const handleOpenProjectFile = useCallback(
     (project: OpenedProjectFile) => {
       setPendingProject(project);
       handleLoadProject();
@@ -111,40 +87,59 @@ function App() {
     [handleLoadProject]
   );
 
+  const handleDroppedProject = useCallback(
+    (file: File) => handleOpenProjectFile({ file, handle: null }),
+    [handleOpenProjectFile]
+  );
+
+  const handleLaunch = useCallback(
+    async (handles: readonly FileSystemFileHandle[]) => {
+      const projectHandle = handles.find((handle) =>
+        handle.name.toLowerCase().endsWith(PROJECT_FILE_EXTENSION)
+      );
+      if (projectHandle) {
+        handleOpenProjectFile({
+          file: await projectHandle.getFile(),
+          handle: projectHandle,
+        });
+        return;
+      }
+      await importFiles(
+        await Promise.all(handles.map((handle) => handle.getFile()))
+      );
+    },
+    [handleOpenProjectFile]
+  );
+
   useLaunchQueue(handleLaunch);
   useShortcuts({ open: handleLoadProject, save: handleSaveProject });
-
-  const handleConfirmLoad = () => {
-    setIsLoadConfirmOpen(false);
-    setIsLoadDialogOpen(true);
-  };
+  const isDraggingFiles = useFileDrop(handleDroppedProject);
 
   return (
-    <div className="flex h-screen flex-col">
-      <Navbar
+    <div className="flex h-dvh flex-col">
+      <TopBar
         onExport={() => setIsExportDialogOpen(true)}
-        onLoadProject={handleLoadProject}
         onMakeVideo={() => setIsMakeVideoOpen(true)}
-        onOpenMediaLibrary={handleOpenMediaLibrary}
-        onOpenMusic={() => setIsMusicOpen(true)}
-        onSaveProject={() => handleSaveProject({ saveAs: false })}
+        onOpen={handleLoadProject}
+        onOpenRecent={handleOpenProjectFile}
+        onSave={handleSaveProject}
       />
-      <MainLayout
-        editor={<SlideEditor />}
-        preview={<PreviewPanel />}
-        timeline={
-          <TimelineSidebar
-            onOpenMediaLibraryWithPhotos={handleOpenMediaLibraryWithPhotos}
-            onOpenRecentProject={handleOpenRecentProject}
-          />
-        }
-      />
-      <MediaLibraryDialog
-        initialSelectedPhotoIds={initialSelectedPhotoIds}
-        onOpenChange={setIsMediaLibraryOpen}
-        open={isMediaLibraryOpen}
-      />
-      <MusicDialog onOpenChange={setIsMusicOpen} open={isMusicOpen} />
+      <div className="flex min-h-0 flex-1">
+        <SideRail />
+        {SidePanelContent && (
+          <aside className="bg-panel flex min-h-0 w-80 shrink-0 flex-col border-r">
+            <SidePanelContent />
+          </aside>
+        )}
+        <Stage
+          onMakeVideo={() => setIsMakeVideoOpen(true)}
+          onOpenProject={handleLoadProject}
+          onOpenRecent={handleOpenProjectFile}
+        />
+        <Inspector />
+      </div>
+      <Timeline />
+
       {isMakeVideoOpen && (
         <MakeVideoDialog onOpenChange={setIsMakeVideoOpen} open />
       )}
@@ -166,9 +161,13 @@ function App() {
           setIsLoadConfirmOpen(false);
           setPendingProject(null);
         }}
-        onConfirm={handleConfirmLoad}
+        onConfirm={() => {
+          setIsLoadConfirmOpen(false);
+          setIsLoadDialogOpen(true);
+        }}
         open={isLoadConfirmOpen}
       />
+      <DropOverlay visible={isDraggingFiles} />
     </div>
   );
 }

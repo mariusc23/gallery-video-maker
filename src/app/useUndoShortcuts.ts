@@ -1,17 +1,7 @@
 import { useEffect } from "react";
 
+import { isTextEntry } from "@/app/keys";
 import { redo, undo } from "@/store/history";
-
-const NON_TEXT_INPUT_TYPES = new Set([
-  "button",
-  "checkbox",
-  "color",
-  "file",
-  "radio",
-  "range",
-  "reset",
-  "submit",
-]);
 
 export function useUndoShortcuts(): void {
   useEffect(() => {
@@ -31,14 +21,4 @@ export function useUndoShortcuts(): void {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-}
-
-function isTextEntry(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable || target instanceof HTMLTextAreaElement) {
-    return true;
-  }
-  return (
-    target instanceof HTMLInputElement && !NON_TEXT_INPUT_TYPES.has(target.type)
-  );
 }

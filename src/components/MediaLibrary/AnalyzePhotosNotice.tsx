@@ -13,11 +13,12 @@ export function AnalyzePhotosNotice() {
 
   if (progress) {
     return (
-      <div className="bg-muted/50 space-y-2 rounded-lg border p-3">
-        <p className="text-sm">
+      <div className="bg-muted/50 space-y-2 rounded-md border p-2.5">
+        <p className="text-xs">
           Analyzing {progress.completed} of {progress.total} photos…
         </p>
         <Progress
+          className="h-1"
           value={Math.round((progress.completed / progress.total) * 100)}
         />
       </div>
@@ -27,9 +28,9 @@ export function AnalyzePhotosNotice() {
   if (pendingCount === 0) return null;
 
   return (
-    <div className="bg-muted/50 flex items-center gap-3 rounded-lg border p-3">
-      <ScanSearch className="text-muted-foreground h-5 w-5 shrink-0" />
-      <p className="flex-1 text-sm">
+    <div className="bg-muted/50 flex items-center gap-2.5 rounded-md border p-2.5">
+      <ScanSearch className="text-muted-foreground size-4 shrink-0" />
+      <p className="flex-1 text-xs leading-snug">
         {pendingCount === 1 ? "1 photo has" : `${pendingCount} photos have`} no
         face, date or duplicate data yet.
       </p>

@@ -41,8 +41,8 @@ export function BatchMotionControls() {
 
   return (
     <div className="space-y-2">
-      <Label>Ken Burns motion</Label>
-      <div className="flex gap-2">
+      <Label className="text-xs">Ken Burns motion</Label>
+      <div className="grid grid-cols-4 gap-1.5">
         {PRESETS.map((preset) => (
           <Button
             className="flex-1"

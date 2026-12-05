@@ -1,4 +1,5 @@
 import { Check } from "lucide-react";
+import { memo } from "react";
 
 import type { Photo } from "@/types";
 
@@ -8,32 +9,68 @@ import { VideoBadge } from "./VideoBadge";
 
 interface MediaItemProps {
   isSelected: boolean;
-  onToggle: (event: React.MouseEvent) => void;
+  isUsed: boolean;
+  onDragStart: (photoId: string, event: React.DragEvent) => void;
+  onToggle: (
+    photoId: string,
+    event: React.KeyboardEvent | React.MouseEvent
+  ) => void;
   photo: Photo;
 }
 
-export function MediaItem({ isSelected, onToggle, photo }: MediaItemProps) {
+export const MediaItem = memo(function MediaItem({
+  isSelected,
+  isUsed,
+  onDragStart,
+  onToggle,
+  photo,
+}: MediaItemProps) {
   return (
     <div
-      className={cn(
-        "relative aspect-square cursor-pointer overflow-hidden rounded-lg border-2 transition-all select-none",
-        isSelected
-          ? "border-primary ring-primary ring-2 ring-offset-2"
-          : "hover:border-muted-foreground/50 border-transparent"
-      )}
-      onClick={onToggle}
+      aria-checked={isSelected}
+      aria-label={photo.file.name}
+      className="group bg-muted focus-visible:ring-ring relative aspect-square cursor-pointer overflow-hidden rounded-md outline-none select-none focus-visible:ring-2"
+      draggable
+      onClick={(event) => onToggle(photo.id, event)}
+      onDragStart={(event) => onDragStart(photo.id, event)}
+      onKeyDown={(event) => {
+        if (event.key === " " || event.key === "Enter") {
+          event.preventDefault();
+          onToggle(photo.id, event);
+        }
+      }}
+      role="checkbox"
+      tabIndex={0}
+      title={photo.file.name}
     >
       <img
         alt=""
-        className="h-full w-full object-cover"
+        className={cn(
+          "h-full w-full object-cover transition-transform duration-200",
+          isSelected ? "scale-[0.92] rounded-sm" : "group-hover:scale-[1.03]"
+        )}
+        draggable={false}
         src={photo.thumbnail}
       />
       <VideoBadge photo={photo} />
+      {isUsed && (
+        <span className="absolute right-1 bottom-1 rounded bg-black/60 px-1 py-px text-[9px] font-medium text-white">
+          Used
+        </span>
+      )}
+      <span
+        className={cn(
+          "absolute top-1 right-1 flex size-4.5 items-center justify-center rounded-full border transition-opacity",
+          isSelected
+            ? "bg-primary border-primary text-primary-foreground"
+            : "border-white/90 bg-black/25 opacity-0 group-hover:opacity-100"
+        )}
+      >
+        {isSelected && <Check className="size-3" strokeWidth={3} />}
+      </span>
       {isSelected && (
-        <div className="bg-primary text-primary-foreground absolute top-2 right-2 rounded-full p-1">
-          <Check className="h-4 w-4" />
-        </div>
+        <span className="ring-primary pointer-events-none absolute inset-0 rounded-md ring-2 ring-inset" />
       )}
     </div>
   );
-}
+});

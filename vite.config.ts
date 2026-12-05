@@ -14,7 +14,7 @@ export default defineConfig({
     VitePWA({
       includeAssets: ["icon.svg", "apple-touch-icon.png"],
       manifest: {
-        background_color: "#ffffff",
+        background_color: "#f6f6f9",
         description:
           "Make slideshow videos and Final Cut Pro projects from your photos.",
         display: "standalone",
@@ -62,7 +62,7 @@ export default defineConfig({
             url: "/?launch=open",
           },
         ],
-        theme_color: "#ffffff",
+        theme_color: "#f6f6f9",
       },
       registerType: "prompt",
       workbox: {

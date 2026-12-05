@@ -1,4 +1,4 @@
-import { AudioWaveform, Loader2, Music, Trash2 } from "lucide-react";
+import { AudioWaveform, Check, Loader2, Music, Trash2 } from "lucide-react";
 
 import type { AudioTrack } from "@/types";
 
@@ -40,9 +40,11 @@ export function MusicTrackCard({ track, videoDuration }: MusicTrackCardProps) {
     });
 
   return (
-    <div className="space-y-3 rounded-md border p-3">
-      <div className="flex items-center gap-2">
-        <Music className="text-muted-foreground h-4 w-4 flex-shrink-0" />
+    <div className="bg-card space-y-4 rounded-lg border p-3">
+      <div className="flex items-center gap-2.5">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+          <Music className="size-4" />
+        </span>
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium">{track.name}</div>
           <div className="text-muted-foreground text-xs tabular-nums">
@@ -57,7 +59,7 @@ export function MusicTrackCard({ track, videoDuration }: MusicTrackCardProps) {
           size="icon-sm"
           variant="ghost"
         >
-          <Trash2 className="h-4 w-4" />
+          <Trash2 />
         </Button>
       </div>
 
@@ -151,7 +153,7 @@ export function MusicTrackCard({ track, videoDuration }: MusicTrackCardProps) {
         </Control>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         <Button
           aria-pressed={track.duckUnderClips}
           className="h-7 text-xs"
@@ -167,30 +169,32 @@ export function MusicTrackCard({ track, videoDuration }: MusicTrackCardProps) {
             )
           }
           size="sm"
-          variant={track.duckUnderClips ? "secondary" : "outline"}
+          title="Lower the music while a video clip plays its own sound"
+          variant={track.duckUnderClips ? "secondary" : "ghost"}
         >
-          Lower under clip sound: {track.duckUnderClips ? "On" : "Off"}
+          {track.duckUnderClips ? <Check /> : null}
+          Quieter under clips
         </Button>
         <Button
           className="h-7 text-xs"
           disabled={isDetecting}
           onClick={() => void detectTrackBeats(track)}
           size="sm"
-          variant="outline"
+          variant="ghost"
         >
           {isDetecting ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
+            <Loader2 className="animate-spin" />
           ) : (
-            <AudioWaveform className="h-3 w-3" />
+            <AudioWaveform />
           )}
           {isDetecting
             ? "Finding beats…"
             : track.beats
-              ? "Detect beats again"
+              ? "Detect again"
               : "Detect beats"}
         </Button>
         {detectionError && (
-          <span className="text-xs text-red-500">{detectionError}</span>
+          <span className="text-destructive text-xs">{detectionError}</span>
         )}
       </div>
     </div>
@@ -210,7 +214,7 @@ function Control({
 }) {
   return (
     <div className={className}>
-      <div className="mb-2 flex items-center justify-between text-xs">
+      <div className="mb-2 flex items-center justify-between gap-2 text-xs">
         <span className="font-medium">{label}</span>
         <span className="text-muted-foreground tabular-nums">{value}</span>
       </div>

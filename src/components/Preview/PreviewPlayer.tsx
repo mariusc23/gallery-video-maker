@@ -26,18 +26,20 @@ export function PreviewPlayer({
 
   return (
     <Player
+      className="overflow-hidden rounded-md bg-black shadow-2xl ring-1 ring-black/10 dark:ring-white/10"
+      clickToPlay
       component={VideoComposition}
       compositionHeight={height}
       compositionWidth={width}
-      controls
+      controls={false}
+      doubleClickToFullscreen
       durationInFrames={durationInFrames}
       fps={30}
       ref={playerRef}
+      spaceKeyToPlayOrPause={false}
       style={{
         aspectRatio: `${width} / ${height}`,
-        maxHeight: "100%",
-        maxWidth: "100%",
-        ...(width >= height ? { width: "100%" } : { height: "100%" }),
+        width: `min(100cqw, calc(100cqh * ${width / height}))`,
       }}
     />
   );

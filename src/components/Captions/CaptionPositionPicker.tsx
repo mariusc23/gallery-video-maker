@@ -1,6 +1,6 @@
 import type { CaptionPosition } from "@/types";
 
-import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 
 const POSITIONS: { label: string; value: CaptionPosition }[] = [
   { label: "Top", value: "top" },
@@ -18,19 +18,11 @@ export function CaptionPositionPicker({
   value,
 }: CaptionPositionPickerProps) {
   return (
-    <div className="flex gap-1" role="group">
-      {POSITIONS.map((position) => (
-        <Button
-          aria-pressed={value === position.value}
-          className="h-8 flex-1 text-xs"
-          key={position.value}
-          onClick={() => onChange(position.value)}
-          size="sm"
-          variant={value === position.value ? "default" : "outline"}
-        >
-          {position.label}
-        </Button>
-      ))}
-    </div>
+    <SegmentedControl
+      aria-label="Caption position"
+      onChange={onChange}
+      options={POSITIONS}
+      value={value}
+    />
   );
 }

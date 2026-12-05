@@ -57,12 +57,12 @@ export function CaptionEditor({ slide }: CaptionEditorProps) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <Label htmlFor={`caption-${slide.id}`}>
-          {isTitle ? "Title" : "Caption"}
+        <Label className="text-xs" htmlFor={`caption-${slide.id}`}>
+          Text
         </Label>
         {caption && !isTitle && (
           <Button
-            className="h-6 px-2 text-xs"
+            className="text-muted-foreground -my-1 h-6 px-2 text-xs"
             onClick={removeCaption}
             size="sm"
             variant="ghost"

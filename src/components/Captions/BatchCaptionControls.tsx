@@ -18,7 +18,7 @@ export function BatchCaptionControls() {
 
   return (
     <div className="space-y-2">
-      <Label>Caption position</Label>
+      <Label className="text-xs">Caption position</Label>
       <CaptionPositionPicker
         onChange={(position) =>
           updateCaptions(

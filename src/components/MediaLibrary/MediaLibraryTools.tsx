@@ -1,6 +1,7 @@
 import { CalendarDays, CopyCheck } from "lucide-react";
 import { useState } from "react";
 
+import { setMediaSelection, useWorkspace } from "@/app/workspace";
 import { Button } from "@/components/ui/button";
 
 import { AnalyzePhotosNotice } from "./AnalyzePhotosNotice";
@@ -9,48 +10,56 @@ import { DuplicatesDialog } from "./DuplicatesDialog";
 
 interface MediaLibraryToolsProps {
   onArranged: () => void;
-  onPhotosRemoved: (photoIds: string[]) => void;
   photoIds: string[];
   selectedPhotoIds: Set<string>;
 }
 
 export function MediaLibraryTools({
   onArranged,
-  onPhotosRemoved,
   photoIds,
   selectedPhotoIds,
 }: MediaLibraryToolsProps) {
   const [isArrangeOpen, setArrangeOpen] = useState(false);
   const [isDuplicatesOpen, setDuplicatesOpen] = useState(false);
 
-  if (photoIds.length === 0) return null;
-
   const arrangeIds =
     selectedPhotoIds.size > 0
       ? photoIds.filter((id) => selectedPhotoIds.has(id))
       : photoIds;
 
+  const handleRemoved = (removedIds: string[]) => {
+    const removed = new Set(removedIds);
+    setMediaSelection(
+      [...useWorkspace.getState().mediaSelection].filter(
+        (id) => !removed.has(id)
+      )
+    );
+  };
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <AnalyzePhotosNotice />
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-2 gap-1.5">
         <Button
           onClick={() => setArrangeOpen(true)}
           size="sm"
-          variant="outline"
+          title={
+            selectedPhotoIds.size > 0
+              ? "Arrange the selected media by the date it was taken"
+              : "Arrange all media by the date it was taken"
+          }
+          variant="secondary"
         >
           <CalendarDays />
-          {selectedPhotoIds.size > 0
-            ? "Arrange selected by date"
-            : "Arrange all by date"}
+          {selectedPhotoIds.size > 0 ? "Arrange selected" : "Arrange by date"}
         </Button>
         <Button
           onClick={() => setDuplicatesOpen(true)}
           size="sm"
-          variant="outline"
+          variant="secondary"
         >
           <CopyCheck />
-          Find duplicates
+          Duplicates
         </Button>
       </div>
       <ArrangeByDateDialog
@@ -61,7 +70,7 @@ export function MediaLibraryTools({
       />
       <DuplicatesDialog
         onOpenChange={setDuplicatesOpen}
-        onRemoved={onPhotosRemoved}
+        onRemoved={handleRemoved}
         open={isDuplicatesOpen}
       />
     </div>

@@ -1,12 +1,6 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 
-import {
-  ChevronDown,
-  ChevronRight,
-  Maximize2,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
+import { Film, Maximize2, Music, Type, ZoomIn, ZoomOut } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -16,6 +10,8 @@ import {
   useState,
 } from "react";
 
+import { ALT_KEY, MOD_KEY } from "@/app/keys";
+import { focusSlide, slideStartFrame } from "@/app/slideNavigation";
 import { timelineBeats } from "@/audio/beats";
 import {
   currentPlayerFrame,
@@ -25,12 +21,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { frameAspect } from "@/data/layouts";
 import { slideFrameLayout } from "@/export/exportTimeline";
+import { cn } from "@/lib/utils";
 import { beginPointerGesture } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { BASE_FPS, clipSlideDuration } from "@/utils/clipTiming";
 
-import { MusicLane } from "./MusicLane";
-import { SlideBlock } from "./SlideBlock";
+import { MusicLane } from "./Track/MusicLane";
+import { SlideBlock } from "./Track/SlideBlock";
 import {
   audioTrackSpan,
   clampZoom,
@@ -42,18 +39,19 @@ import {
   snapSeconds,
   xToFrame,
   zoomScrollLeft,
-} from "./trackGeometry";
-import { TrackRuler } from "./TrackRuler";
+} from "./Track/trackGeometry";
+import { TrackRuler } from "./Track/TrackRuler";
+import { Transport } from "./Transport";
+import { useLaneDrop } from "./useLaneDrop";
 
-const INSET = 8;
-const RULER_HEIGHT = 22;
-const SLIDE_LANE_HEIGHT = 60;
-const MUSIC_LANE_HEIGHT = 36;
+const INSET = 12;
+const RULER_HEIGHT = 24;
+const SLIDE_LANE_HEIGHT = 68;
+const MUSIC_LANE_HEIGHT = 40;
 const BEAT_SNAP_TOLERANCE = 1;
 const ZOOM_STEP = 1.5;
-const COLLAPSED_KEY = "track-view-collapsed";
 
-export function TrackView() {
+export function Timeline() {
   const slides = useGalleryStore((state) => state.slides);
   const photos = useGalleryStore((state) => state.photos);
   const audioTracks = useGalleryStore((state) => state.audioTracks);
@@ -61,32 +59,42 @@ export function TrackView() {
   const currentSlideId = useGalleryStore((state) => state.currentSlideId);
   const selectedSlideIds = useGalleryStore((state) => state.selectedSlideIds);
   const isPlaying = useGalleryStore((state) => state.isPlaying);
+  const insertTitleSlide = useGalleryStore((state) => state.insertTitleSlide);
 
-  const [collapsed, setCollapsed] = useState(
-    () => localStorage.getItem(COLLAPSED_KEY) === "true"
-  );
   const [pixelsPerSecond, setPixelsPerSecond] = useState(40);
-
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef(pixelsPerSecond);
   const playingRef = useRef(isPlaying);
   const pendingScrollRef = useRef<null | number>(null);
+  const isResizingRef = useRef(false);
 
   const layout = useMemo(() => slideFrameLayout(slides, BASE_FPS), [slides]);
   const totalFrames = slides.reduce((sum, slide) => sum + slide.duration, 0);
-  const beats = useMemo(
-    () => audioTracks.flatMap(timelineBeats).sort((a, b) => a - b),
+  const hasBeats = useMemo(
+    () => audioTracks.some((track) => timelineBeats(track).length > 0),
     [audioTracks]
   );
   const contentSeconds = Math.max(
     totalFrames / BASE_FPS,
     ...audioTracks.map((track) => audioTrackSpan(track).end)
   );
-  const contentWidth = INSET * 2 + contentSeconds * pixelsPerSecond + 160;
+  const contentWidth = INSET * 2 + contentSeconds * pixelsPerSecond + 240;
   const aspect = frameAspect(settings.aspectRatio);
-  const visible = !collapsed && (slides.length > 0 || audioTracks.length > 0);
+  const isEmpty = slides.length === 0 && audioTracks.length === 0;
+
+  const pointerToX = useCallback(
+    (clientX: number) => timelineX(contentRef.current, clientX),
+    []
+  );
+  const laneDrop = useLaneDrop({
+    layout,
+    pixelsPerSecond,
+    pointerToX,
+    slides,
+  });
+  const { startSlideDrag } = laneDrop;
 
   const placePlayhead = useCallback((frame: number) => {
     const playhead = playheadRef.current;
@@ -124,11 +132,7 @@ export function TrackView() {
       pendingScrollRef.current = null;
     }
     placePlayhead(currentPlayerFrame());
-  }, [pixelsPerSecond, visible, placePlayhead]);
-
-  useEffect(() => {
-    localStorage.setItem(COLLAPSED_KEY, String(collapsed));
-  }, [collapsed]);
+  }, [pixelsPerSecond, isEmpty, placePlayhead]);
 
   const zoomTo = useCallback((next: number, anchorX?: number) => {
     const scroller = scrollRef.current;
@@ -152,6 +156,12 @@ export function TrackView() {
     setPixelsPerSecond(to);
   }, []);
 
+  const zoomToFit = () => {
+    const width = (scrollRef.current?.clientWidth ?? 0) - 2 * INSET;
+    pendingScrollRef.current = 0;
+    setPixelsPerSecond(fitZoom(contentSeconds, width));
+  };
+
   useEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller) return;
@@ -170,22 +180,18 @@ export function TrackView() {
     };
     scroller.addEventListener("wheel", onWheel, { passive: false });
     return () => scroller.removeEventListener("wheel", onWheel);
-  }, [visible, zoomTo]);
+  }, [zoomTo]);
 
   useEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller || !currentSlideId || playingRef.current) return;
-    let startFrame = 0;
-    let duration = 0;
-    for (const slide of useGalleryStore.getState().slides) {
-      if (slide.id === currentSlideId) {
-        duration = slide.duration;
-        break;
-      }
-      startFrame += slide.duration;
-    }
-    const left = INSET + frameToX(startFrame, zoomRef.current);
-    const right = left + frameToX(duration, zoomRef.current);
+    const { slides: current } = useGalleryStore.getState();
+    const slide = current.find((s) => s.id === currentSlideId);
+    if (!slide) return;
+    const left =
+      INSET +
+      frameToX(slideStartFrame(current, currentSlideId), zoomRef.current);
+    const right = left + frameToX(slide.duration, zoomRef.current);
     if (left < scroller.scrollLeft) {
       scroller.scrollLeft = Math.max(0, left - INSET);
     } else if (right > scroller.scrollLeft + scroller.clientWidth) {
@@ -198,8 +204,7 @@ export function TrackView() {
 
   const scrubTo = (clientX: number) => {
     if (totalFrames === 0) return;
-    const x = timelineX(contentRef.current, clientX);
-    const frame = Math.round(xToFrame(x, zoomRef.current));
+    const frame = Math.round(xToFrame(pointerToX(clientX), zoomRef.current));
     seekPlayer(Math.min(totalFrames - 1, Math.max(0, frame)));
   };
 
@@ -223,16 +228,24 @@ export function TrackView() {
       } else if (event.metaKey || event.ctrlKey) {
         state.selectSlide(slideId, true);
       } else {
-        state.selectSlide(slideId, false);
-        let startFrame = 0;
-        for (const slide of state.slides) {
-          if (slide.id === slideId) break;
-          startFrame += slide.duration;
-        }
-        seekPlayer(startFrame);
+        focusSlide(slideId);
       }
     },
     []
+  );
+
+  const handleDragStart = useCallback(
+    (slideId: string, event: React.DragEvent) => {
+      if (isResizingRef.current) {
+        event.preventDefault();
+        return;
+      }
+      const state = useGalleryStore.getState();
+      if (!state.selectedSlideIds.has(slideId))
+        state.selectSlide(slideId, false);
+      startSlideDrag(event);
+    },
+    [startSlideDrag]
   );
 
   const handleResizeStart = useCallback(
@@ -244,19 +257,18 @@ export function TrackView() {
       const state = useGalleryStore.getState();
       const index = state.slides.findIndex((slide) => slide.id === slideId);
       if (index === -1) return;
-      const startFrame = state.slides
-        .slice(0, index)
-        .reduce((sum, slide) => sum + slide.duration, 0);
+      const startFrame = slideStartFrame(state.slides, slideId);
       const snapTargets = state.audioTracks
         .flatMap(timelineBeats)
         .sort((a, b) => a - b);
 
+      isResizingRef.current = true;
       handle.setPointerCapture(event.pointerId);
       beginPointerGesture("Change slide length");
 
       const onMove = (move: PointerEvent) => {
-        const x = timelineX(contentRef.current, move.clientX);
-        const seconds = xToFrame(x, zoomRef.current) / BASE_FPS;
+        const seconds =
+          xToFrame(pointerToX(move.clientX), zoomRef.current) / BASE_FPS;
         const end = move.altKey
           ? seconds
           : snapSeconds(seconds, snapTargets, BEAT_SNAP_TOLERANCE);
@@ -278,6 +290,7 @@ export function TrackView() {
         }
       };
       const onEnd = () => {
+        isResizingRef.current = false;
         handle.removeEventListener("pointermove", onMove);
         handle.removeEventListener("pointerup", onEnd);
         handle.removeEventListener("pointercancel", onEnd);
@@ -286,85 +299,109 @@ export function TrackView() {
       handle.addEventListener("pointerup", onEnd);
       handle.addEventListener("pointercancel", onEnd);
     },
-    []
+    [pointerToX]
   );
 
-  if (slides.length === 0 && audioTracks.length === 0) return null;
+  const handleAddTitle = () => {
+    const id = insertTitleSlide(currentSlideId);
+    focusSlide(id);
+  };
+
+  const markerX =
+    laneDrop.gap === null
+      ? null
+      : INSET +
+        frameToX(
+          layout[laneDrop.gap]?.startFrame ?? totalFrames,
+          pixelsPerSecond
+        );
 
   return (
-    <div className="bg-background mt-4 shrink-0 rounded-lg border">
-      <div className="flex items-center gap-2 border-b px-2 py-1">
+    <section
+      aria-label="Timeline"
+      className="bg-panel flex shrink-0 flex-col border-t"
+    >
+      <div className="flex h-11 items-center gap-2 border-b px-2">
+        <Transport totalFrames={totalFrames} />
+        <div className="bg-border mx-1 h-5 w-px" />
         <Button
-          aria-expanded={!collapsed}
-          className="h-7 px-1.5"
-          onClick={() => setCollapsed((value) => !value)}
+          onClick={handleAddTitle}
           size="sm"
+          title={
+            currentSlideId
+              ? "Add a title slide after the current slide"
+              : "Add a title slide at the end"
+          }
           variant="ghost"
         >
-          {collapsed ? (
-            <ChevronRight className="h-4 w-4" />
-          ) : (
-            <ChevronDown className="h-4 w-4" />
-          )}
-          <span className="text-xs font-semibold">Track</span>
+          <Type />
+          Title
         </Button>
-        {!collapsed && (
-          <>
-            <span className="text-muted-foreground text-xs">
-              {beats.length > 0
-                ? "Lengths snap to beats"
-                : "Lengths snap to 0.5 s"}{" "}
-              · hold Alt for free length
-            </span>
-            <div className="ml-auto flex items-center gap-1">
-              <Button
-                aria-label="Zoom out"
-                className="h-7 w-7"
-                onClick={() => zoomTo(zoomRef.current / ZOOM_STEP)}
-                size="icon"
-                title="Zoom out (⌘ scroll)"
-                variant="ghost"
-              >
-                <ZoomOut className="h-4 w-4" />
-              </Button>
-              <Button
-                aria-label="Zoom in"
-                className="h-7 w-7"
-                onClick={() => zoomTo(zoomRef.current * ZOOM_STEP)}
-                size="icon"
-                title="Zoom in (⌘ scroll)"
-                variant="ghost"
-              >
-                <ZoomIn className="h-4 w-4" />
-              </Button>
-              <Button
-                aria-label="Fit to view"
-                className="h-7 w-7"
-                onClick={() => {
-                  const width =
-                    (scrollRef.current?.clientWidth ?? 0) - 2 * INSET;
-                  pendingScrollRef.current = 0;
-                  setPixelsPerSecond(fitZoom(contentSeconds, width));
-                }}
-                size="icon"
-                title="Fit to view"
-                variant="ghost"
-              >
-                <Maximize2 className="h-4 w-4" />
-              </Button>
-            </div>
-          </>
-        )}
+        <span className="text-muted-foreground ml-auto hidden truncate text-xs lg:block">
+          {slides.length > 0 &&
+            `Drag to reorder · drag an edge to change length, snaps to ${
+              hasBeats ? "beats" : "0.5 s"
+            } (${ALT_KEY} for free) · ${MOD_KEY}scroll to zoom`}
+        </span>
+        <div className="ml-auto flex items-center lg:ml-2">
+          <Button
+            aria-label="Zoom out"
+            disabled={isEmpty}
+            onClick={() => zoomTo(zoomRef.current / ZOOM_STEP)}
+            size="icon-sm"
+            title={`Zoom out (${MOD_KEY}scroll)`}
+            variant="ghost"
+          >
+            <ZoomOut />
+          </Button>
+          <Button
+            aria-label="Zoom in"
+            disabled={isEmpty}
+            onClick={() => zoomTo(zoomRef.current * ZOOM_STEP)}
+            size="icon-sm"
+            title={`Zoom in (${MOD_KEY}scroll)`}
+            variant="ghost"
+          >
+            <ZoomIn />
+          </Button>
+          <Button
+            aria-label="Fit to view"
+            disabled={isEmpty}
+            onClick={zoomToFit}
+            size="icon-sm"
+            title="Fit to view"
+            variant="ghost"
+          >
+            <Maximize2 />
+          </Button>
+        </div>
       </div>
 
-      {!collapsed && (
-        <div className="overflow-x-auto overflow-y-hidden" ref={scrollRef}>
+      <div className="flex max-h-[34vh] min-h-0 overflow-y-auto">
+        <div className="bg-background/50 text-muted-foreground w-10 shrink-0 border-r">
+          <div className="border-b" style={{ height: RULER_HEIGHT }} />
+          <LaneHeader height={SLIDE_LANE_HEIGHT} icon={Film} label="Slides" />
+          {audioTracks.map((track) => (
+            <LaneHeader
+              bordered
+              height={MUSIC_LANE_HEIGHT}
+              icon={Music}
+              key={track.id}
+              label={track.name}
+            />
+          ))}
+        </div>
+
+        <div
+          className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden"
+          ref={scrollRef}
+        >
           <div
             className="relative select-none"
             onPointerDown={handleScrubStart}
             onPointerMove={handleScrubMove}
             ref={contentRef}
-            style={{ width: contentWidth }}
+            style={{ minWidth: "100%", width: contentWidth }}
           >
             <TrackRuler
               height={RULER_HEIGHT}
@@ -372,7 +409,25 @@ export function TrackView() {
               pixelsPerSecond={pixelsPerSecond}
               totalSeconds={contentSeconds}
             />
-            <div className="relative" style={{ height: SLIDE_LANE_HEIGHT }}>
+            <div
+              aria-label="Slides"
+              aria-multiselectable
+              className="relative"
+              onDragLeave={laneDrop.onDragLeave}
+              onDragOver={laneDrop.onDragOver}
+              onDrop={laneDrop.onDrop}
+              role="listbox"
+              style={{ height: SLIDE_LANE_HEIGHT }}
+            >
+              {slides.length === 0 && (
+                <div
+                  className="border-muted-foreground/25 text-muted-foreground absolute inset-y-2 flex items-center rounded-md border-2 border-dashed px-4 text-xs"
+                  style={{ left: INSET, right: INSET }}
+                >
+                  Slides appear here. Drag media from the library, or select it
+                  and click Create slides.
+                </div>
+              )}
               {slides.map((slide, index) => (
                 <SlideBlock
                   aspect={aspect}
@@ -382,11 +437,16 @@ export function TrackView() {
                   index={index}
                   isClip={clipSlideDuration(slide, photos) !== null}
                   isCurrent={slide.id === currentSlideId}
+                  isDragging={
+                    laneDrop.isDraggingSlides && selectedSlideIds.has(slide.id)
+                  }
                   isSelected={selectedSlideIds.has(slide.id)}
                   key={slide.id}
                   left={
                     INSET + frameToX(layout[index].startFrame, pixelsPerSecond)
                   }
+                  onDragEnd={laneDrop.endSlideDrag}
+                  onDragStart={handleDragStart}
                   onResizeStart={handleResizeStart}
                   onSelect={handleSelect}
                   photos={photos}
@@ -395,6 +455,13 @@ export function TrackView() {
                   transitionFrames={layout[index].transitionFrames}
                 />
               ))}
+              {markerX !== null && (
+                <div
+                  aria-hidden
+                  className="bg-primary pointer-events-none absolute inset-y-0.5 z-30 w-0.5 -translate-x-1/2 rounded-full shadow-[0_0_0_2px_var(--panel)]"
+                  style={{ left: markerX }}
+                />
+              )}
             </div>
             {audioTracks.map((track) => (
               <MusicLane
@@ -407,14 +474,39 @@ export function TrackView() {
             ))}
             <div
               aria-hidden
-              className="pointer-events-none absolute top-0 bottom-0 left-0 z-20 w-px bg-red-500"
+              className={cn(
+                "bg-playhead pointer-events-none absolute top-0 bottom-0 left-0 z-20 w-px",
+                slides.length === 0 && "hidden"
+              )}
               ref={playheadRef}
             >
-              <div className="absolute -top-px -left-1 h-2 w-2 rotate-45 bg-red-500" />
+              <div className="bg-playhead absolute -top-px -left-[5px] h-2.5 w-[11px] rounded-b-[3px]" />
             </div>
           </div>
         </div>
-      )}
+      </div>
+    </section>
+  );
+}
+
+function LaneHeader({
+  bordered,
+  height,
+  icon: Icon,
+  label,
+}: {
+  bordered?: boolean;
+  height: number;
+  icon: typeof Film;
+  label: string;
+}) {
+  return (
+    <div
+      className={cn("flex items-center justify-center", bordered && "border-t")}
+      style={{ height }}
+      title={label}
+    >
+      <Icon aria-label={label} className="size-3.5" />
     </div>
   );
 }

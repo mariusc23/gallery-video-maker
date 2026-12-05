@@ -18,8 +18,11 @@ export interface SlideBlockProps {
   index: number;
   isClip: boolean;
   isCurrent: boolean;
+  isDragging: boolean;
   isSelected: boolean;
   left: number;
+  onDragEnd: () => void;
+  onDragStart: (slideId: string, event: React.DragEvent) => void;
   onResizeStart: (slideId: string, event: ReactPointerEvent) => void;
   onSelect: (slideId: string, event: React.MouseEvent) => void;
   photos: Record<string, Photo>;
@@ -40,8 +43,11 @@ export const SlideBlock = memo(function SlideBlock({
   index,
   isClip,
   isCurrent,
+  isDragging,
   isSelected,
   left,
+  onDragEnd,
+  onDragStart,
   onResizeStart,
   onSelect,
   photos,
@@ -49,7 +55,7 @@ export const SlideBlock = memo(function SlideBlock({
   slide,
   transitionFrames,
 }: SlideBlockProps) {
-  const width = Math.max(2, frameToX(slide.duration, pixelsPerSecond) - 1);
+  const width = Math.max(2, frameToX(slide.duration, pixelsPerSecond) - 2);
   const transitionWidth = frameToX(transitionFrames, pixelsPerSecond);
   const seconds = (slide.duration / 30).toFixed(1);
   const isTitle = isTitleSlide(slide);
@@ -58,15 +64,23 @@ export const SlideBlock = memo(function SlideBlock({
 
   return (
     <div
+      aria-current={isCurrent || undefined}
+      aria-label={`Slide ${index + 1}, ${seconds} seconds`}
+      aria-selected={isSelected}
       className={cn(
-        "bg-muted absolute top-1 overflow-hidden rounded-sm border text-[10px] select-none",
-        isSelected && "border-primary",
-        isCurrent && "ring-primary z-10 ring-2"
+        "bg-muted absolute top-1.5 cursor-grab overflow-hidden rounded-md text-[10px] ring-1 ring-black/10 transition-[opacity,box-shadow] select-none ring-inset active:cursor-grabbing dark:ring-white/10",
+        isSelected && "ring-primary/70 ring-2",
+        isCurrent && "ring-primary z-10 shadow-md ring-2",
+        isDragging && "opacity-40"
       )}
       data-slide-block
+      draggable
       onClick={(event) => onSelect(slide.id, event)}
+      onDragEnd={onDragEnd}
+      onDragStart={(event) => onDragStart(slide.id, event)}
       onPointerDown={(event) => event.stopPropagation()}
-      style={{ height: height - 8, left, width }}
+      role="option"
+      style={{ height: height - 12, left, width }}
       title={`Slide ${index + 1} · ${seconds} s`}
     >
       {isTitle ? (
@@ -82,16 +96,16 @@ export const SlideBlock = memo(function SlideBlock({
         <SlideThumbnail
           aspect={aspect}
           backgroundColor={slide.backgroundColor ?? backgroundColor}
-          height={height - 10}
+          height={height - 12}
           photos={photos}
           slide={slide}
         />
       )}
 
-      <span className="absolute top-0.5 left-0.5 rounded-sm bg-black/60 px-1 text-white">
+      <span className="absolute top-1 left-1 rounded-sm bg-black/60 px-1 font-medium text-white tabular-nums">
         {index + 1}
       </span>
-      <span className="absolute right-1.5 bottom-0.5 flex items-center gap-0.5 rounded-sm bg-black/60 px-1 text-white">
+      <span className="absolute right-2 bottom-1 flex items-center gap-0.5 rounded-sm bg-black/60 px-1 text-white tabular-nums">
         {isClip && <Film className="h-2.5 w-2.5" />}
         {seconds}s
       </span>
@@ -110,7 +124,8 @@ export const SlideBlock = memo(function SlideBlock({
 
       <div
         aria-label={`Change length of slide ${index + 1}`}
-        className="hover:bg-primary/60 absolute top-0 right-0 bottom-0 w-1.5 cursor-ew-resize"
+        className="hover:bg-primary/70 absolute top-0 right-0 bottom-0 z-10 w-1.5 cursor-ew-resize"
+        draggable={false}
         onClick={(event) => event.stopPropagation()}
         onPointerDown={(event) => onResizeStart(slide.id, event)}
         role="separator"
