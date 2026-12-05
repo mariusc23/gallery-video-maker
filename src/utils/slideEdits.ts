@@ -9,7 +9,9 @@ import type {
 import { isTitleSlide } from "@/data/layouts";
 import { DEFAULT_SLOT_CROP } from "@/types";
 
-import { getInitialSlotCrop } from "./cropUtils";
+import type { SlotFrame } from "./slotBoxes";
+
+import { getInitialSlotCrop, slotAspectRatio } from "./cropUtils";
 
 export const DEFAULT_SLIDE_DURATION = 90;
 export const DEFAULT_TRANSITION = { duration: 15, type: "fade" } as const;
@@ -59,7 +61,7 @@ export function newPhotoSlide(
   layout: CollageLayout,
   photoIds: string[],
   photos: Record<string, Photo>,
-  frameAspect: number
+  frame: SlotFrame
 ): Slide {
   return {
     duration: DEFAULT_SLIDE_DURATION,
@@ -69,7 +71,10 @@ export function newPhotoSlide(
     slotCrops: photoIds.map((photoId, index) => {
       const slot = layout.slots[index];
       return slot
-        ? getInitialSlotCrop(photos[photoId], slot, frameAspect)
+        ? getInitialSlotCrop(
+            photos[photoId],
+            slotAspectRatio(slot, frame.aspect, frame.look)
+          )
         : { ...DEFAULT_SLOT_CROP };
     }),
     transition: { ...DEFAULT_TRANSITION },
@@ -152,7 +157,7 @@ export function slidesFromPhotos(
   photoIds: string[],
   layout: CollageLayout,
   photos: Record<string, Photo>,
-  frameAspect: number,
+  frame: SlotFrame,
   createId: () => string
 ): Slide[] {
   if (layout.photoCount === 0) return [];
@@ -162,9 +167,7 @@ export function slidesFromPhotos(
       { length: layout.photoCount },
       (_, slot) => photoIds[start + slot] ?? ""
     );
-    slides.push(
-      newPhotoSlide(createId(), layout, slotIds, photos, frameAspect)
-    );
+    slides.push(newPhotoSlide(createId(), layout, slotIds, photos, frame));
   }
   return slides;
 }

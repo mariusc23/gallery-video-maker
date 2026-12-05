@@ -2,10 +2,10 @@ import type { Photo, Slide, SlotCropConfig, SlotMotion } from "@/types";
 
 import { COLLAGE_LAYOUTS } from "@/data/layouts";
 
-import { getSlotCropConfig } from "./cropUtils";
+import { getSlotCropConfig, slotAspectRatio } from "./cropUtils";
 import { faceMotion } from "./faceMotion";
 import { createSlotMotion, type MotionPreset } from "./motionPresets";
-import { slotBoxes, type SlotLook } from "./slotBoxes";
+import { PLAIN_SLOTS, type SlotLook } from "./slotBoxes";
 
 export type MotionDirection =
   "faces" | "panDown" | "panLeft" | "panRight" | "panUp" | "zoomIn" | "zoomOut";
@@ -20,7 +20,6 @@ export const MOTION_DIRECTIONS: { label: string; value: MotionDirection }[] = [
   { label: "Pan down", value: "panDown" },
 ];
 
-const PLAIN_SLOTS: SlotLook = { collageGap: 0, cornerRadius: 0 };
 const ZOOM_SCALE = 1.25;
 // Panning needs room on both axes, even where the cover crop fits exactly.
 const PAN_SCALE = 1.15;
@@ -92,11 +91,7 @@ export function slideSlotAspect(
   frameAspect: number,
   look: SlotLook = PLAIN_SLOTS
 ): number {
-  const layout = COLLAGE_LAYOUTS.find((l) => l.id === slide.layoutId);
-  const box =
-    layout &&
-    slotBoxes(layout, { height: 1000, width: 1000 * frameAspect }, look)[
-      slotIndex
-    ];
-  return box ? box.rect.width / box.rect.height : frameAspect;
+  const slot = COLLAGE_LAYOUTS.find((layout) => layout.id === slide.layoutId)
+    ?.slots[slotIndex];
+  return slot ? slotAspectRatio(slot, frameAspect, look) : frameAspect;
 }

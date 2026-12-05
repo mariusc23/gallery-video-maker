@@ -3,7 +3,9 @@ import type { AspectRatioId, CollageLayout, Photo, Slide } from "@/types";
 import { COLLAGE_LAYOUTS, frameAspect, layoutsForAspect } from "@/data/layouts";
 import { DEFAULT_SLOT_CROP } from "@/types";
 
-import { getInitialSlotCrop } from "./cropUtils";
+import type { SlotLook } from "./slotBoxes";
+
+import { getInitialSlotCrop, slotAspectRatio } from "./cropUtils";
 import { moveMotion } from "./motionPresets";
 
 const COUNTERPARTS: [string, string][] = [
@@ -23,7 +25,8 @@ const COUNTERPARTS: [string, string][] = [
 export function adaptSlidesToAspect(
   slides: Slide[],
   photos: Record<string, Photo>,
-  aspectRatio: AspectRatioId
+  aspectRatio: AspectRatioId,
+  look: SlotLook
 ): Slide[] {
   const suitable = layoutsForAspect(aspectRatio);
   return slides.map((slide) => {
@@ -42,8 +45,7 @@ export function adaptSlidesToAspect(
         if (!photo || !slot || !hasFaces(photo)) return crop;
         const { offsetX, offsetY } = getInitialSlotCrop(
           photo,
-          slot,
-          frameAspect(aspectRatio)
+          slotAspectRatio(slot, frameAspect(aspectRatio), look)
         );
         const adapted = { ...crop, offsetX, offsetY };
         if (!crop.motion) return adapted;

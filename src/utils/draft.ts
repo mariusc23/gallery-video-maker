@@ -109,6 +109,7 @@ export function planDraft(input: DraftInput): DraftResult {
       aspectRatio: choices.aspectRatio,
       createId: input.createId,
       locale: input.locale,
+      look: settings,
       placeAt: choices.titles === "dayAndPlace" ? input.placeAt : undefined,
       timeZone: input.timeZone,
     }

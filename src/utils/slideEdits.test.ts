@@ -4,14 +4,17 @@ import { COLLAGE_LAYOUTS } from "@/data/layouts";
 import { makePhoto, makeSlide } from "@/test/fixtures";
 import { makeTitleSlide } from "@/utils/titleSlides";
 
+import { getInitialSlotCrop, slotAspectRatio } from "./cropUtils";
 import {
   fillEmptySlots,
   moveSlidesTo,
+  newPhotoSlide,
   relayoutSlides,
   slideAtFrame,
   slidesFromPhotos,
   withSlotCrop,
 } from "./slideEdits";
+import { PLAIN_SLOTS } from "./slotBoxes";
 
 const layout = (id: string) => COLLAGE_LAYOUTS.find((l) => l.id === id)!;
 const ids = (slides: { id: string }[]) => slides.map((slide) => slide.id);
@@ -63,6 +66,37 @@ describe("moveSlidesTo", () => {
       "e",
       "a",
     ]);
+  });
+});
+
+describe("newPhotoSlide", () => {
+  it("crops around the faces in the slot as it is with the gap", () => {
+    const photo = {
+      ...makePhoto("p", 1.5),
+      faces: [{ height: 0.2, width: 0.1, x: 0.55, y: 0.4 }],
+    };
+    const pair = layout("split-horizontal");
+    const look = { collageGap: 0.06, cornerRadius: 0 };
+    const slide = newPhotoSlide(
+      "s",
+      pair,
+      ["p"],
+      { p: photo },
+      {
+        aspect: 16 / 9,
+        look,
+      }
+    );
+    const withGap = getInitialSlotCrop(
+      photo,
+      slotAspectRatio(pair.slots[0], 16 / 9, look)
+    );
+    const withoutGap = getInitialSlotCrop(
+      photo,
+      slotAspectRatio(pair.slots[0], 16 / 9)
+    );
+    expect(slide.slotCrops?.[0]).toEqual(withGap);
+    expect(withGap.offsetX).not.toBeCloseTo(withoutGap.offsetX, 3);
   });
 });
 
@@ -141,7 +175,7 @@ describe("slidesFromPhotos", () => {
       ["p1", "p2", "p1"],
       layout("split-horizontal"),
       photos,
-      16 / 9,
+      { aspect: 16 / 9, look: PLAIN_SLOTS },
       counter()
     );
     expect(slides.map((slide) => slide.photoIds)).toEqual([

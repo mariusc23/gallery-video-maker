@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { makePhoto, makeSlide } from "@/test/fixtures";
 
 import { adaptSlidesToAspect, layoutSuitsAspect } from "./aspectAdapt";
+import { PLAIN_SLOTS } from "./slotBoxes";
 
 const photos = {
   face: { ...makePhoto("face", 1.5), faceCenter: { x: 0.9, y: 0.5 } },
@@ -14,7 +15,8 @@ describe("adaptSlidesToAspect", () => {
     const [slide] = adaptSlidesToAspect(
       [makeSlide("a", ["p", "face"], "split-horizontal")],
       photos,
-      "9:16"
+      "9:16",
+      PLAIN_SLOTS
     );
     expect(slide.layoutId).toBe("split-vertical");
   });
@@ -23,7 +25,8 @@ describe("adaptSlidesToAspect", () => {
     const [slide] = adaptSlidesToAspect(
       [makeSlide("a", ["p", "p", "p", "p"], "grid-4")],
       photos,
-      "9:16"
+      "9:16",
+      PLAIN_SLOTS
     );
     expect(slide.layoutId).toBe("grid-4");
   });
@@ -32,7 +35,8 @@ describe("adaptSlidesToAspect", () => {
     const [slide] = adaptSlidesToAspect(
       [makeSlide("a", ["p", "p", "p"], "grid-3-horizontal")],
       photos,
-      "1:1"
+      "1:1",
+      PLAIN_SLOTS
     );
     expect(slide.photoIds).toHaveLength(3);
     expect(layoutSuitsAspect(slide.layoutId, "1:1")).toBe(true);
@@ -43,7 +47,7 @@ describe("adaptSlidesToAspect", () => {
       ...makeSlide("a", ["p"]),
       slotCrops: [{ objectFit: "cover" as const, offsetX: -0.6, offsetY: 0 }],
     };
-    const [adapted] = adaptSlidesToAspect([slide], photos, "9:16");
+    const [adapted] = adaptSlidesToAspect([slide], photos, "9:16", PLAIN_SLOTS);
     expect(adapted.slotCrops?.[0].offsetX).toBe(-0.6);
   });
 
@@ -63,7 +67,7 @@ describe("adaptSlidesToAspect", () => {
         },
       ],
     };
-    const [adapted] = adaptSlidesToAspect([slide], photos, "9:16");
+    const [adapted] = adaptSlidesToAspect([slide], photos, "9:16", PLAIN_SLOTS);
     const crop = adapted.slotCrops![0];
     expect(crop).toMatchObject({ muted: true, objectFit: "cover" });
     expect(crop.offsetX).toBeCloseTo(1);

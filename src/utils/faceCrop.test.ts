@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { FaceBox, LayoutSlot } from "@/types";
+import type { FaceBox } from "@/types";
 
 import { makePhoto } from "@/test/fixtures";
 import { DEFAULT_SLOT_CROP } from "@/types";
 
 import { faceAwareCropOffset, getInitialSlotCrop } from "./cropUtils";
-
-const FULL_SLOT: LayoutSlot = { height: 100, id: "1", width: 100, x: 0, y: 0 };
 
 function face(x: number, width: number): FaceBox {
   return { height: width, width, x, y: 0.3 };
@@ -82,14 +80,14 @@ describe("faceAwareCropOffset", () => {
 
 describe("getInitialSlotCrop", () => {
   it("centers a photo without faces", () => {
-    expect(getInitialSlotCrop(makePhoto("p"), FULL_SLOT)).toEqual(
+    expect(getInitialSlotCrop(makePhoto("p"), 16 / 9)).toEqual(
       DEFAULT_SLOT_CROP
     );
   });
 
   it("uses the face center of photos from older projects", () => {
     const photo = { ...makePhoto("p", 3), faceCenter: { x: 0.8, y: 0.5 } };
-    const crop = getInitialSlotCrop(photo, FULL_SLOT, 1.5);
+    const crop = getInitialSlotCrop(photo, 1.5);
     const range = visibleRange(crop.offsetX, 0.5);
 
     expect((range.start + range.end) / 2).toBeCloseTo(0.75);
@@ -98,7 +96,7 @@ describe("getInitialSlotCrop", () => {
   it("uses the frame aspect to find the slot shape", () => {
     const photo = { ...makePhoto("p", 1), faces: [face(0.05, 0.1)] };
 
-    expect(getInitialSlotCrop(photo, FULL_SLOT, 16 / 9).offsetX).toBe(0);
-    expect(getInitialSlotCrop(photo, FULL_SLOT, 9 / 16).offsetX).toBe(-1);
+    expect(getInitialSlotCrop(photo, 16 / 9).offsetX).toBe(0);
+    expect(getInitialSlotCrop(photo, 9 / 16).offsetX).toBe(-1);
   });
 });

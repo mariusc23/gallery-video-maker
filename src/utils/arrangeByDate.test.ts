@@ -13,7 +13,8 @@ import {
   formatDayTitle,
   splitByGap,
 } from "./arrangeByDate";
-import { getInitialSlotCrop } from "./cropUtils";
+import { getInitialSlotCrop, slotAspectRatio } from "./cropUtils";
+import { PLAIN_SLOTS } from "./slotBoxes";
 
 const JULY_4 = Date.UTC(2026, 6, 4, 10);
 const MINUTE = 60_000;
@@ -26,6 +27,7 @@ function context(aspectRatio: ArrangeContext["aspectRatio"] = "16:9") {
     aspectRatio,
     createId: () => `s${next++}`,
     locale: "en-US",
+    look: PLAIN_SLOTS,
     timeZone: "UTC",
   };
 }
@@ -151,9 +153,28 @@ describe("arrangeByDate", () => {
     const [slide] = arrangeByDate([photo], NO_TITLES, context());
     const layout = COLLAGE_LAYOUTS.find((l) => l.id === slide.layoutId)!;
     expect(slide.slotCrops).toEqual([
-      getInitialSlotCrop(photo, layout.slots[0], 16 / 9),
+      getInitialSlotCrop(photo, slotAspectRatio(layout.slots[0], 16 / 9)),
     ]);
     expect(slide.slotCrops?.[0].offsetY).toBeLessThan(0);
+  });
+
+  it("crops for the slot shape with the gap between photos", () => {
+    const look = { collageGap: 0.06, cornerRadius: 0 };
+    const photo = {
+      ...portrait("a", JULY_4),
+      faces: [{ height: 0.1, width: 0.2, x: 0.4, y: 0.3 }],
+    };
+    const [slide] = arrangeByDate([photo], NO_TITLES, {
+      ...context(),
+      look,
+    });
+    const layout = COLLAGE_LAYOUTS.find((l) => l.id === slide.layoutId)!;
+    expect(slide.slotCrops).toEqual([
+      getInitialSlotCrop(photo, slotAspectRatio(layout.slots[0], 16 / 9, look)),
+    ]);
+    expect(slide.slotCrops).not.toEqual(
+      arrangeByDate([photo], NO_TITLES, context())[0].slotCrops
+    );
   });
 
   it("adds a title slide for each day", () => {

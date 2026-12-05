@@ -2,6 +2,8 @@ import type { FaceBox, LayoutSlot, Photo, SlotCropConfig } from "@/types";
 
 import { DEFAULT_SLOT_CROP } from "@/types";
 
+import { PLAIN_SLOTS, slotBox, type SlotLook } from "./slotBoxes";
+
 export interface FaceSpan {
   end: number;
   start: number;
@@ -190,8 +192,7 @@ export function getCropStyles(cropConfig: SlotCropConfig): React.CSSProperties {
 
 export function getInitialSlotCrop(
   photo: Photo | undefined,
-  slot: LayoutSlot,
-  frameAspect = 16 / 9
+  slotAspect: number
 ): SlotCropConfig {
   const faces = photoFaces(photo);
   if (!photo || faces.length === 0) {
@@ -201,7 +202,7 @@ export function getInitialSlotCrop(
   const { offsetX, offsetY } = faceAwareCropOffset(
     faces,
     photo.aspectRatio,
-    slotAspectRatio(slot, frameAspect)
+    slotAspect
   );
 
   return {
@@ -254,8 +255,17 @@ export function placeWindow(spans: FaceSpan[], size: number): number {
   return best?.start ?? 0;
 }
 
-export function slotAspectRatio(slot: LayoutSlot, frameAspect: number): number {
-  return (slot.width / slot.height) * frameAspect;
+export function slotAspectRatio(
+  slot: LayoutSlot,
+  frameAspect: number,
+  look: SlotLook = PLAIN_SLOTS
+): number {
+  const { rect } = slotBox(
+    slot,
+    { height: 1000, width: 1000 * frameAspect },
+    look
+  );
+  return rect.width / rect.height;
 }
 
 function compareScores(a: number[], b: number[]): number {

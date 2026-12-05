@@ -184,7 +184,13 @@ export function SlideEditor() {
         ?.slots[slotIndex];
       const photo = photos[photoId];
       const crop = slot
-        ? getInitialSlotCrop(photo, slot, frameAspect(aspectRatio))
+        ? getInitialSlotCrop(
+            photo,
+            slideSlotAspect(currentSlide, slotIndex, frameAspect(aspectRatio), {
+              collageGap,
+              cornerRadius,
+            })
+          )
         : DEFAULT_SLOT_CROP;
       const previous = getSlotCropConfig(currentSlide.slotCrops, slotIndex);
       const motion =

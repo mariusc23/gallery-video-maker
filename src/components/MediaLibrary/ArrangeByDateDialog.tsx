@@ -80,6 +80,8 @@ export function ArrangeByDateDialog({
 }: ArrangeByDateDialogProps) {
   const photos = useGalleryStore((state) => state.photos);
   const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
+  const collageGap = useGalleryStore((state) => state.settings.collageGap);
+  const cornerRadius = useGalleryStore((state) => state.settings.cornerRadius);
   const hasSlides = useGalleryStore((state) => state.slides.length > 0);
   const arrangePhotosByDate = useGalleryStore(
     (state) => state.arrangePhotosByDate
@@ -97,11 +99,24 @@ export function ArrangeByDateDialog({
     const slides = arrangeByDate(
       photoIds.map((id) => photos[id]).filter((photo) => photo !== undefined),
       options,
-      { aspectRatio, createId: () => "", placeAt }
+      {
+        aspectRatio,
+        createId: () => "",
+        look: { collageGap, cornerRadius },
+        placeAt,
+      }
     );
     const titles = slides.filter((slide) => slide.photoIds.length === 0);
     return { slides: slides.length - titles.length, titles: titles.length };
-  }, [aspectRatio, options, photoIds, photos, placeAt]);
+  }, [
+    aspectRatio,
+    collageGap,
+    cornerRadius,
+    options,
+    photoIds,
+    photos,
+    placeAt,
+  ]);
 
   const update = (changes: Partial<ArrangeOptions>) =>
     setOptions((current) => ({ ...current, ...changes }));

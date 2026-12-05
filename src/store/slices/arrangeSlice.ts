@@ -53,7 +53,12 @@ export const createArrangeSlice: SliceCreator<ArrangeSlice> = (set, get) => ({
     const newSlides = arrangeByDate(
       photoIds.map((id) => photos[id]).filter((photo) => photo !== undefined),
       options,
-      { aspectRatio: settings.aspectRatio, createId: generateId, placeAt }
+      {
+        aspectRatio: settings.aspectRatio,
+        createId: generateId,
+        look: settings,
+        placeAt,
+      }
     );
     if (newSlides.length === 0) return;
     recordChange("Arrange by date", () =>
@@ -91,7 +96,12 @@ export const createArrangeSlice: SliceCreator<ArrangeSlice> = (set, get) => ({
           ? {
               slides: mergeAdapted(
                 state.slides,
-                adaptSlidesToAspect(state.slides, state.photos, aspectRatio)
+                adaptSlidesToAspect(
+                  state.slides,
+                  state.photos,
+                  aspectRatio,
+                  state.settings
+                )
               ),
             }
           : {}),
@@ -101,7 +111,10 @@ export const createArrangeSlice: SliceCreator<ArrangeSlice> = (set, get) => ({
   createSlidesAutoLayout: (photoIds) => {
     if (photoIds.length === 0) return;
     const { photos, settings } = get();
-    const aspect = frameAspect(settings.aspectRatio);
+    const frame = {
+      aspect: frameAspect(settings.aspectRatio),
+      look: settings,
+    };
     const newSlides = planAutoLayout(
       photoIds,
       photos,
@@ -109,7 +122,7 @@ export const createArrangeSlice: SliceCreator<ArrangeSlice> = (set, get) => ({
     ).flatMap(({ layoutId, photoIds: slidePhotoIds }) => {
       const layout = COLLAGE_LAYOUTS.find((l) => l.id === layoutId);
       return layout
-        ? [newPhotoSlide(generateId(), layout, slidePhotoIds, photos, aspect)]
+        ? [newPhotoSlide(generateId(), layout, slidePhotoIds, photos, frame)]
         : [];
     });
     recordChange(
@@ -131,7 +144,7 @@ export const createArrangeSlice: SliceCreator<ArrangeSlice> = (set, get) => ({
       photoIds,
       layout,
       photos,
-      frameAspect(settings.aspectRatio),
+      { aspect: frameAspect(settings.aspectRatio), look: settings },
       generateId
     );
     if (newSlides.length === 0) return;

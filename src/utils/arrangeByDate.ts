@@ -2,6 +2,8 @@ import type { AspectRatioId, CollageLayout, Photo, Slide } from "@/types";
 
 import { frameAspect, layoutsForAspect } from "@/data/layouts";
 
+import type { SlotFrame, SlotLook } from "./slotBoxes";
+
 import { isVideo } from "./clipTiming";
 import { getInitialSlotCrop, slotAspectRatio } from "./cropUtils";
 import { orderPhotosForSlots } from "./faces";
@@ -12,6 +14,7 @@ export interface ArrangeContext {
   aspectRatio: AspectRatioId;
   createId: () => string;
   locale?: string;
+  look: SlotLook;
   placeAt?: PlaceLookup;
   timeZone?: string;
 }
@@ -116,7 +119,9 @@ export function arrangeByDate(
         aspect,
         options.maxPerCollage
       )) {
-        slides.push(photoSlide(plan, aspect, context.createId()));
+        slides.push(
+          photoSlide(plan, { aspect, look: context.look }, context.createId())
+        );
       }
     }
   }
@@ -250,14 +255,17 @@ function dayKey(time: number, timeZone: string | undefined): string {
   }).format(time);
 }
 
-function photoSlide(plan: CollagePlan, aspect: number, id: string): Slide {
+function photoSlide(plan: CollagePlan, frame: SlotFrame, id: string): Slide {
   return {
     duration: PHOTO_DURATION,
     id,
     layoutId: plan.layout.id,
     photoIds: plan.photos.map((photo) => photo.id),
     slotCrops: plan.photos.map((photo, index) =>
-      getInitialSlotCrop(photo, plan.layout.slots[index], aspect)
+      getInitialSlotCrop(
+        photo,
+        slotAspectRatio(plan.layout.slots[index], frame.aspect, frame.look)
+      )
     ),
     transition: { ...TRANSITION },
   };
