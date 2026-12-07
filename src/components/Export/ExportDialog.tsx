@@ -4,7 +4,17 @@ import { useState } from "react";
 import type { ExportPreset, PresetCheck } from "@/export/presets";
 import type { AspectRatioId } from "@/types";
 
-import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -13,6 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -21,9 +32,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { aspectLabel } from "@/data/aspectRatios";
+import {
+  defaultExportName,
+  formatBytes,
+  formatDuration,
+  projectMediaBytes,
+  videoBytesAtMost,
+} from "@/export/exportSummary";
 import { checkPreset, EXPORT_PRESETS, findPreset } from "@/export/presets";
 import {
   AUDIO_BITRATE,
+  exportConfig,
   type ExportFormat,
   type ExportFps,
   type ExportResolution,
@@ -33,6 +52,7 @@ import {
   resolutionFor,
 } from "@/export/types";
 import { useExport } from "@/export/useExport";
+import { useDocumentStore } from "@/project/documentStore";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 import { ExportProgress } from "./ExportProgress";
@@ -55,6 +75,12 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
   const [fps, setFps] = useState<ExportFps>(30);
   const [presetId, setPresetId] = useState("custom");
   const [includePulse, setIncludePulse] = useState(true);
+  const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
+  const [name, setName] = useState(() =>
+    defaultExportName(useDocumentStore.getState().fileName)
+  );
+  const slideCount = useGalleryStore((state) => state.slides.length);
+  const hasMusic = useGalleryStore((state) => state.audioTracks.length > 0);
   const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
   const changeFrame = useGalleryStore((state) => state.changeFrame);
   const hasBeatPulse = useGalleryStore(
@@ -78,22 +104,53 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
     isExporting,
     progress,
     resetProgress,
+    result,
     startExport,
   } = useExport();
+  const estimate = useGalleryStore((state) =>
+    format === "fcpxml"
+      ? `about ${formatBytes(
+          projectMediaBytes(state.slides, state.photos, state.audioTracks)
+        )}`
+      : `up to about ${formatBytes(
+          videoBytesAtMost(
+            exportConfig({
+              aspectRatio,
+              fps: chosenFps,
+              maxBitrate: check?.maxBitrate,
+              resolution: chosenResolution,
+            }).bitrate,
+            hasMusic ? AUDIO_BITRATE : 0,
+            durationSeconds
+          )
+        )}`
+  );
+  const extension = format === "fcpxml" ? ".fcpxmld.zip" : ".mp4";
 
   const handleExport = () => {
-    startExport(format, chosenResolution, chosenFps, {
-      maxBitrate: check?.maxBitrate,
-      omitFinalCutPulse: !includePulse,
-    });
+    startExport(
+      format,
+      chosenResolution,
+      chosenFps,
+      {
+        maxBitrate: check?.maxBitrate,
+        omitFinalCutPulse: !includePulse,
+      },
+      name
+    );
   };
 
   const handleClose = () => {
-    if (isExporting) {
-      cancelExport();
-    }
     resetProgress();
     onOpenChange(false);
+  };
+
+  // An export can take minutes, so Esc or the close button must not stop it
+  // without a question.
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) return;
+    if (isExporting) setIsCancelConfirmOpen(true);
+    else handleClose();
   };
 
   const isComplete = progress?.status === "complete";
@@ -102,8 +159,13 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
   const showResults = isComplete || isError || isCancelled;
 
   return (
-    <Dialog onOpenChange={handleClose} open={open}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog onOpenChange={handleOpenChange} open={open}>
+      <DialogContent
+        className="sm:max-w-md"
+        onInteractOutside={(event) => {
+          if (isExporting) event.preventDefault();
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Video className="h-5 w-5" />
@@ -249,6 +311,35 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
                 </>
               )}
 
+              <div className="space-y-2">
+                <label className="text-sm font-medium" htmlFor="export-name">
+                  File name
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    className="min-w-0 flex-1"
+                    id="export-name"
+                    onChange={(event) => setName(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && canExport) handleExport();
+                    }}
+                    spellCheck={false}
+                    value={name}
+                  />
+                  <span className="text-muted-foreground shrink-0 text-sm">
+                    {extension}
+                  </span>
+                </div>
+              </div>
+
+              {canExport && (
+                <p className="text-muted-foreground text-xs tabular-nums">
+                  {formatDuration(durationSeconds)} ·{" "}
+                  {slideCount === 1 ? "1 slide" : `${slideCount} slides`} ·{" "}
+                  {estimate}
+                </p>
+              )}
+
               {!canExport && (
                 <div className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400">
                   <AlertCircle className="h-4 w-4" />
@@ -273,14 +364,48 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
               onCancel={cancelExport}
               progress={progress}
             />
+            {isComplete && result && (
+              <p className="text-muted-foreground -mt-2 text-center text-sm break-all">
+                {result.fileName} · {formatBytes(result.size)}
+              </p>
+            )}
             {showResults && (
               <DialogFooter>
+                <Button onClick={resetProgress} variant="outline">
+                  {isComplete ? "Export another format" : "Back to settings"}
+                </Button>
                 <Button onClick={handleClose}>Close</Button>
               </DialogFooter>
             )}
           </>
         )}
       </DialogContent>
+      <AlertDialog
+        onOpenChange={setIsCancelConfirmOpen}
+        open={isCancelConfirmOpen}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Stop the export?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The export is not finished. If you stop it now, you lose the work
+              done so far.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep exporting</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants({ variant: "destructive" })}
+              onClick={() => {
+                cancelExport();
+                handleClose();
+              }}
+            >
+              Stop export
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }

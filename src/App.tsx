@@ -1,7 +1,15 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { importFiles } from "@/app/importFiles";
 import { launchAction } from "@/app/launch";
+import { PANEL_WIDTH, TIMELINE_HEIGHT } from "@/app/panelSizes";
 import { useDocumentTitle } from "@/app/useDocumentTitle";
 import { useEditorShortcuts } from "@/app/useEditorShortcuts";
 import { useFileDrop } from "@/app/useFileDrop";
@@ -10,15 +18,19 @@ import { useRecentProjectsSync } from "@/app/useRecentProjectsSync";
 import { useShortcuts } from "@/app/useShortcuts";
 import { useUndoShortcuts } from "@/app/useUndoShortcuts";
 import { useUnsavedChangesWarning } from "@/app/useUnsavedChangesWarning";
-import { useWorkspace } from "@/app/workspace";
+import { resizePane, useWorkspace } from "@/app/workspace";
 import { MakeVideoDialog } from "@/components/Draft/MakeVideoDialog";
 import { Inspector } from "@/components/Editor/Inspector";
 import { DropOverlay } from "@/components/Layout/DropOverlay";
+import { ResizeHandle } from "@/components/Layout/ResizeHandle";
 import { SideRail } from "@/components/Layout/SideRail";
 import { MediaPanel } from "@/components/MediaLibrary/MediaPanel";
 import { MusicPanel } from "@/components/Music/MusicPanel";
 import { Stage } from "@/components/Preview/Stage";
-import { LoadConfirmDialog } from "@/components/Project/LoadConfirmDialog";
+import {
+  LoadConfirmDialog,
+  type ReplaceAction,
+} from "@/components/Project/LoadConfirmDialog";
 import {
   LoadProjectDialog,
   type OpenedProjectFile,
@@ -26,7 +38,10 @@ import {
 import { StylePanel } from "@/components/Themes/StylePanel";
 import { Timeline } from "@/components/Timeline/Timeline";
 import { TopBar } from "@/components/TopBar/TopBar";
+import { Toaster } from "@/components/ui/toast";
 import { startAutosave } from "@/project/autosave";
+import { useDocumentStore } from "@/project/documentStore";
+import { startNewProject } from "@/project/newProject";
 import { saveProject } from "@/project/saveProject";
 import { PROJECT_FILE_EXTENSION } from "@/project/types";
 import { hasContent } from "@/store/history";
@@ -50,10 +65,16 @@ function App() {
   const [isLoadDialogOpen, setIsLoadDialogOpen] = useState(
     launchAction === "open"
   );
-  const [isLoadConfirmOpen, setIsLoadConfirmOpen] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<null | ReplaceAction>(
+    null
+  );
   const [pendingProject, setPendingProject] =
     useState<null | OpenedProjectFile>(null);
   const panel = useWorkspace((state) => state.panel);
+  const panelWidth = useWorkspace((state) => state.panelWidth);
+  const timelineHeight = useWorkspace((state) => state.timelineHeight);
+  const panelRef = useRef<HTMLElement>(null);
+  const timelineRef = useRef<HTMLDivElement>(null);
   const SidePanelContent = panel ? SIDE_PANELS[panel] : null;
 
   useDocumentTitle();
@@ -68,10 +89,18 @@ function App() {
 
   const handleLoadProject = useCallback(() => {
     if (hasContent(useGalleryStore.getState())) {
-      setIsLoadConfirmOpen(true);
+      setConfirmAction("load");
     } else {
       setIsLoadDialogOpen(true);
     }
+  }, []);
+
+  const handleNewProject = useCallback(() => {
+    const hasUnsavedWork =
+      hasContent(useGalleryStore.getState()) &&
+      useDocumentStore.getState().isDirty;
+    if (hasUnsavedWork) setConfirmAction("new");
+    else startNewProject();
   }, []);
 
   const handleSaveProject = useCallback(
@@ -120,6 +149,7 @@ function App() {
       <TopBar
         onExport={() => setIsExportDialogOpen(true)}
         onMakeVideo={() => setIsMakeVideoOpen(true)}
+        onNew={handleNewProject}
         onOpen={handleLoadProject}
         onOpenRecent={handleOpenProjectFile}
         onSave={handleSaveProject}
@@ -127,9 +157,24 @@ function App() {
       <div className="flex min-h-0 flex-1">
         <SideRail />
         {SidePanelContent && (
-          <aside className="bg-panel flex min-h-0 w-80 shrink-0 flex-col border-r">
-            <SidePanelContent />
-          </aside>
+          <>
+            <aside
+              className="bg-panel flex min-h-0 min-w-60 shrink flex-col border-r"
+              ref={panelRef}
+              style={{ width: panelWidth }}
+            >
+              <SidePanelContent />
+            </aside>
+            <ResizeHandle
+              label="Resize side panel"
+              limits={PANEL_WIDTH}
+              onResize={(size) => resizePane("panelWidth", size)}
+              orientation="vertical"
+              pane={panelRef}
+              side="before"
+              size={panelWidth}
+            />
+          </>
         )}
         <Stage
           onMakeVideo={() => setIsMakeVideoOpen(true)}
@@ -138,7 +183,23 @@ function App() {
         />
         <Inspector />
       </div>
-      <Timeline />
+      <ResizeHandle
+        label="Resize timeline"
+        limits={TIMELINE_HEIGHT}
+        onResize={(size) => resizePane("timelineHeight", size)}
+        orientation="horizontal"
+        pane={timelineRef}
+        side="after"
+        size={timelineHeight}
+      />
+      <div
+        className="flex max-h-[60dvh] min-h-34 shrink-0 flex-col"
+        ref={timelineRef}
+        style={{ height: timelineHeight }}
+      >
+        <Timeline />
+      </div>
+      <Toaster />
 
       {isMakeVideoOpen && (
         <MakeVideoDialog onOpenChange={setIsMakeVideoOpen} open />
@@ -157,15 +218,17 @@ function App() {
         pendingFile={pendingProject}
       />
       <LoadConfirmDialog
+        action={confirmAction ?? "load"}
         onCancel={() => {
-          setIsLoadConfirmOpen(false);
+          setConfirmAction(null);
           setPendingProject(null);
         }}
         onConfirm={() => {
-          setIsLoadConfirmOpen(false);
-          setIsLoadDialogOpen(true);
+          setConfirmAction(null);
+          if (confirmAction === "new") startNewProject();
+          else setIsLoadDialogOpen(true);
         }}
-        open={isLoadConfirmOpen}
+        open={confirmAction !== null}
       />
       <DropOverlay visible={isDraggingFiles} />
     </div>

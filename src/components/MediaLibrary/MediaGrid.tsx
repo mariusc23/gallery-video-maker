@@ -2,19 +2,23 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import { gridWindow, type GridWindow } from "./gridWindow";
 
-const COLUMNS = 3;
 const GAP = 6;
 const PADDING = 12;
 const OVERSCAN_ROWS = 3;
 
 interface MediaGridProps<Item> {
+  columns?: number;
   items: Item[];
   renderItem: (item: Item) => ReactNode;
 }
 
 // Renders only the rows near the view of the scrolling panel, so a library
 // of thousands of items opens and scrolls at the cost of a few rows.
-export function MediaGrid<Item>({ items, renderItem }: MediaGridProps<Item>) {
+export function MediaGrid<Item>({
+  columns = 3,
+  items,
+  renderItem,
+}: MediaGridProps<Item>) {
   const gridRef = useRef<HTMLDivElement>(null);
   const [rowHeight, setRowHeight] = useState(0);
   const [shown, setShown] = useState<GridWindow>({ endRow: 0, startRow: 0 });
@@ -26,14 +30,14 @@ export function MediaGrid<Item>({ items, renderItem }: MediaGridProps<Item>) {
     if (!grid || !scroller) return;
     const measure = () => {
       const width = grid.clientWidth - 2 * PADDING;
-      const nextRowHeight = (width - (COLUMNS - 1) * GAP) / COLUMNS + GAP;
+      const nextRowHeight = (width - (columns - 1) * GAP) / columns + GAP;
       const top =
         grid.getBoundingClientRect().top -
         scroller.getBoundingClientRect().top +
         scroller.scrollTop +
         PADDING;
       const next = gridWindow({
-        columns: COLUMNS,
+        columns,
         count,
         overscan: OVERSCAN_ROWS,
         rowHeight: nextRowHeight,
@@ -56,21 +60,22 @@ export function MediaGrid<Item>({ items, renderItem }: MediaGridProps<Item>) {
       observer.disconnect();
       scroller.removeEventListener("scroll", measure);
     };
-  }, [count]);
+  }, [columns, count]);
 
-  const rows = Math.ceil(count / COLUMNS);
+  const rows = Math.ceil(count / columns);
   const height = rows > 0 ? 2 * PADDING + rows * rowHeight - GAP : 0;
 
   return (
     <div className="px-3" ref={gridRef} style={{ height }}>
       <div
-        className="grid grid-cols-3 gap-1.5"
+        className="grid gap-1.5"
         style={{
+          gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
           transform: `translateY(${PADDING + shown.startRow * rowHeight}px)`,
         }}
       >
         {items
-          .slice(shown.startRow * COLUMNS, shown.endRow * COLUMNS)
+          .slice(shown.startRow * columns, shown.endRow * columns)
           .map(renderItem)}
       </div>
     </div>

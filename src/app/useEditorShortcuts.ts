@@ -1,10 +1,12 @@
 import { useEffect } from "react";
 
+import { openShortcuts } from "@/app/shortcutList";
 import { togglePlayback } from "@/components/Preview/playerBridge";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 import { isTextEntry } from "./keys";
-import { focusNeighbourSlide } from "./slideNavigation";
+import { deleteSlidesWithToast, duplicateSelectedSlides } from "./slideActions";
+import { focusEdge, focusNeighbourSlide, stepFrames } from "./slideNavigation";
 
 export function useEditorShortcuts(): void {
   useEffect(() => {
@@ -20,6 +22,15 @@ export function useEditorShortcuts(): void {
       const state = useGalleryStore.getState();
       const hasModifier = event.metaKey || event.ctrlKey || event.altKey;
 
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        event.key.toLowerCase() === "d"
+      ) {
+        event.preventDefault();
+        duplicateSelectedSlides();
+        return;
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") {
         if (state.slides.length === 0) return;
         event.preventDefault();
@@ -27,6 +38,23 @@ export function useEditorShortcuts(): void {
         return;
       }
       if (hasModifier) return;
+
+      if (event.key === "?") {
+        event.preventDefault();
+        openShortcuts();
+        return;
+      }
+      if (
+        event.key === "," ||
+        event.key === "." ||
+        (event.shiftKey &&
+          (event.key === "ArrowLeft" || event.key === "ArrowRight"))
+      ) {
+        if (isOwnKeyTarget(event.target)) return;
+        event.preventDefault();
+        stepFrames(event.key === "," || event.key === "ArrowLeft" ? -1 : 1);
+        return;
+      }
 
       switch (event.key) {
         case " ":
@@ -44,7 +72,13 @@ export function useEditorShortcuts(): void {
         case "Delete":
           if (state.selectedSlideIds.size === 0) return;
           event.preventDefault();
-          state.deleteSlides([...state.selectedSlideIds]);
+          deleteSlidesWithToast([...state.selectedSlideIds]);
+          return;
+        case "End":
+        case "Home":
+          if (isOwnKeyTarget(event.target)) return;
+          event.preventDefault();
+          focusEdge(event.key === "Home" ? "start" : "end");
           return;
         case "Escape":
           state.clearSelection();

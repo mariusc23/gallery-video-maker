@@ -10,6 +10,8 @@ export interface ClipRange {
   start: number;
 }
 
+export type TrimPoint = "end" | "start";
+
 export function clipFrameCount(photo: Photo): number {
   return Math.max(1, Math.floor((photo.video?.duration ?? 0) * BASE_FPS));
 }
@@ -70,6 +72,19 @@ export function normalizeSlides(
     return { ...slide, duration };
   });
   return changed ? normalized : slides;
+}
+
+// The slide starts on the first frame of the trim. It shows the last frame of
+// the trim at its own last frame, or earlier when the slide is shorter.
+export function trimPointOffset(
+  slide: Pick<Slide, "duration" | "slotCrops">,
+  slotIndex: number,
+  photo: Photo,
+  point: TrimPoint
+): number {
+  if (point === "start") return 0;
+  const range = clipRange(photo, slide.slotCrops?.[slotIndex]);
+  return Math.max(0, Math.min(range.end - range.start, slide.duration) - 1);
 }
 
 function clamp(value: number, min: number, max: number): number {

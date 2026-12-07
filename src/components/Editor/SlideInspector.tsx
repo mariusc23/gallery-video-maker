@@ -2,6 +2,7 @@ import { Trash2 } from "lucide-react";
 
 import type { Slide, TransitionType } from "@/types";
 
+import { deleteSlidesWithToast } from "@/app/slideActions";
 import { CaptionEditor } from "@/components/Captions/CaptionEditor";
 import { Field, Hint, Panel, PanelSection } from "@/components/Layout/Panel";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,6 @@ export function SlideInspector({ slide }: { slide: Slide }) {
   const photos = useGalleryStore((state) => state.photos);
   const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
   const updateSlide = useGalleryStore((state) => state.updateSlide);
-  const deleteSlides = useGalleryStore((state) => state.deleteSlides);
 
   const layout = COLLAGE_LAYOUTS.find((l) => l.id === slide.layoutId);
   const isTitle = isTitleSlide(slide);
@@ -60,7 +60,7 @@ export function SlideInspector({ slide }: { slide: Slide }) {
       actions={
         <Button
           aria-label="Delete slide"
-          onClick={() => deleteSlides([slide.id])}
+          onClick={() => deleteSlidesWithToast([slide.id])}
           size="icon-sm"
           title="Delete slide (Delete)"
           variant="ghost"

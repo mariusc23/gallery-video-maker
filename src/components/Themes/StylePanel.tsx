@@ -3,6 +3,8 @@ import { useState } from "react";
 
 import type { Backdrop, CaptionStyle } from "@/types";
 
+import { notifyChange } from "@/app/notify";
+import { dismissToast } from "@/app/toasts";
 import { ColorField } from "@/components/Captions/ColorField";
 import { Field, Hint, Panel, PanelSection } from "@/components/Layout/Panel";
 import { Button } from "@/components/ui/button";
@@ -19,7 +21,12 @@ import { CAPTION_FONTS } from "@/data/captionFonts";
 import { frameAspect } from "@/data/layouts";
 import { findTheme, type Theme, THEMES } from "@/data/themes";
 import { cn } from "@/lib/utils";
-import { beginPointerGesture } from "@/store/history";
+import {
+  beginPointerGesture,
+  lastChange,
+  undoChange,
+  useHistoryStore,
+} from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { resolveCaptionStyle } from "@/utils/drawCaption";
 import { MAX_COLLAGE_GAP, MAX_CORNER_RADIUS } from "@/utils/projectSettings";
@@ -30,6 +37,12 @@ const BACKDROPS: { label: string; value: Backdrop }[] = [
   { label: "Color", value: "color" },
   { label: "Blurred photo", value: "blur" },
 ];
+
+interface ThemePreview {
+  change: object;
+  themeId: string;
+  toastId: number;
+}
 
 export function StylePanel() {
   const themeId = useGalleryStore((state) => state.settings.themeId);
@@ -219,22 +232,43 @@ function ThemeOption({
   );
 }
 
+// Choosing a theme applies it at once, so the preview shows the real result.
+// Choosing another theme right after replaces it, so trying themes on leaves
+// one undo step.
 function ThemeSection() {
   const themeId = useGalleryStore((state) => state.settings.themeId);
   const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
   const slideCount = useGalleryStore((state) => state.slides.length);
   const selectedSlideIds = useGalleryStore((state) => state.selectedSlideIds);
   const applyTheme = useGalleryStore((state) => state.applyTheme);
-  const [chosenId, setChosenId] = useState<null | string>(null);
-  const chosen = THEMES.find((theme) => theme.id === chosenId);
+  useHistoryStore((state) => state.undoLabel);
+  const [preview, setPreview] = useState<null | ThemePreview>(null);
+  const livePreview =
+    preview && lastChange() === preview.change ? preview : null;
+  const previewed = THEMES.find((theme) => theme.id === livePreview?.themeId);
   const aspect = Math.min(1.5, frameAspect(aspectRatio));
   const selectedCount = selectedSlideIds.size;
   const canApplyToSelection = selectedCount > 0 && selectedCount < slideCount;
 
-  const apply = (slideIds?: string[]) => {
-    if (!chosen) return;
-    applyTheme(chosen.id, slideIds);
-    setChosenId(null);
+  const revert = () => {
+    if (!livePreview) return;
+    undoChange(livePreview.change);
+    dismissToast(livePreview.toastId);
+    setPreview(null);
+  };
+
+  const apply = (theme: Theme, slideIds?: string[]) => {
+    revert();
+    applyTheme(theme.id, slideIds);
+    const toastId = notifyChange(
+      slideIds
+        ? `Applied ${theme.name} to ${slideIds.length} slides`
+        : `Applied ${theme.name} theme`
+    );
+    const change = lastChange();
+    setPreview(
+      change && !slideIds ? { change, themeId: theme.id, toastId } : null
+    );
   };
 
   return (
@@ -243,42 +277,48 @@ function ThemeSection() {
         {THEMES.map((theme) => (
           <ThemeOption
             aspect={aspect}
-            isChosen={theme.id === chosenId}
+            isChosen={theme.id === previewed?.id}
             isCurrent={theme.id === themeId}
             key={theme.id}
-            onChoose={() =>
-              setChosenId(theme.id === chosenId ? null : theme.id)
-            }
+            onChoose={() => {
+              if (theme.id !== previewed?.id) apply(theme);
+            }}
             theme={theme}
           />
         ))}
       </div>
-      {chosen ? (
+      {previewed ? (
         <div className="bg-accent/60 space-y-2 rounded-lg p-2.5">
           <Hint>
-            {chosen.name} sets the background, captions, slide length,
-            transitions and motion. You can undo it.
+            {previewed.name} now sets the background, captions, slide length,
+            transitions and motion of every slide.
           </Hint>
           <div className="flex gap-2">
-            <Button className="flex-1" onClick={() => apply()} size="sm">
-              Apply to {slideCount === 1 ? "slide" : "all"}
+            <Button
+              className="flex-1"
+              onClick={revert}
+              size="sm"
+              variant="outline"
+            >
+              Revert
             </Button>
             {canApplyToSelection && (
               <Button
                 className="flex-1"
-                onClick={() => apply([...selectedSlideIds])}
+                onClick={() => apply(previewed, [...selectedSlideIds])}
                 size="sm"
                 variant="outline"
               >
-                Apply to {selectedCount} selected
+                Only {selectedCount} selected
               </Button>
             )}
           </div>
         </div>
       ) : (
         <Hint>
-          Choose a theme to preview what it changes. Themes that count beats end
-          each slide on a beat of the music.
+          Choose a theme to apply it to every slide. You can revert it or keep
+          it for the selected slides only. Themes that count beats end each
+          slide on a beat of the music.
         </Hint>
       )}
     </PanelSection>

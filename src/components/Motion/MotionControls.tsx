@@ -13,7 +13,7 @@ import {
   MOTION_DIRECTIONS,
   type MotionDirection,
 } from "@/utils/motionEditing";
-import { createSlotMotion } from "@/utils/motionPresets";
+import { motionFromStill } from "@/utils/motionPresets";
 
 export type MotionTarget = "end" | "start";
 
@@ -45,7 +45,7 @@ export function MotionControls({
 
   const handleToggle = () => {
     onMotionChange(
-      motion ? undefined : createSlotMotion("gentle", crop, photo, 0)
+      motion ? undefined : motionFromStill(crop, photo, slotAspect)
     );
   };
 

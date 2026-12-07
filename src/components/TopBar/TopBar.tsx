@@ -1,6 +1,7 @@
 import {
   Download,
   GalleryHorizontalEnd,
+  Keyboard,
   Redo2,
   Undo2,
   WandSparkles,
@@ -9,6 +10,7 @@ import {
 import type { OpenedProjectFile } from "@/components/Project/LoadProjectDialog";
 
 import { MOD_KEY, SHIFT_KEY } from "@/app/keys";
+import { openShortcuts } from "@/app/shortcutList";
 import { Button } from "@/components/ui/button";
 import { UpdateButton } from "@/components/UpdateButton";
 import { redo, undo, useHistoryStore } from "@/store/history";
@@ -16,10 +18,12 @@ import { useGalleryStore } from "@/store/useGalleryStore";
 
 import { ColorSchemeMenu } from "./ColorSchemeMenu";
 import { FileMenu } from "./FileMenu";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 
 interface TopBarProps {
   onExport: () => void;
   onMakeVideo: () => void;
+  onNew: () => void;
   onOpen: () => void;
   onOpenRecent: (project: OpenedProjectFile) => void;
   onSave: (options: { saveAs: boolean }) => void;
@@ -28,6 +32,7 @@ interface TopBarProps {
 export function TopBar({
   onExport,
   onMakeVideo,
+  onNew,
   onOpen,
   onOpenRecent,
   onSave,
@@ -46,12 +51,26 @@ export function TopBar({
       >
         <GalleryHorizontalEnd className="size-4" />
       </div>
-      <FileMenu onOpen={onOpen} onOpenRecent={onOpenRecent} onSave={onSave} />
+      <FileMenu
+        onNew={onNew}
+        onOpen={onOpen}
+        onOpenRecent={onOpenRecent}
+        onSave={onSave}
+      />
       <div className="bg-border mx-1 h-5 w-px shrink-0" />
       <HistoryButtons />
 
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <UpdateButton />
+        <Button
+          aria-label="Keyboard shortcuts (?)"
+          onClick={openShortcuts}
+          size="icon-sm"
+          title="Keyboard shortcuts (?)"
+          variant="ghost"
+        >
+          <Keyboard />
+        </Button>
         <ColorSchemeMenu />
         <Button
           disabled={!hasMedia}
@@ -81,6 +100,7 @@ export function TopBar({
           Export
         </Button>
       </div>
+      <ShortcutsDialog />
     </header>
   );
 }

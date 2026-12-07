@@ -11,6 +11,11 @@ import {
 } from "react";
 
 import { ALT_KEY, MOD_KEY } from "@/app/keys";
+import {
+  addTitleSlide,
+  deleteSlidesWithToast,
+  duplicateSelectedSlides,
+} from "@/app/slideActions";
 import { focusSlide, slideStartFrame } from "@/app/slideNavigation";
 import { timelineBeats } from "@/audio/beats";
 import {
@@ -19,12 +24,20 @@ import {
   subscribePlayerFrame,
 } from "@/components/Preview/playerBridge";
 import { Button } from "@/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { frameAspect } from "@/data/layouts";
 import { slideFrameLayout, slideRangeInFrames } from "@/export/exportTimeline";
 import { cn } from "@/lib/utils";
-import { beginPointerGesture } from "@/store/history";
+import { beginPointerGesture, recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
-import { BASE_FPS, clipSlideDuration } from "@/utils/clipTiming";
+import { BASE_FPS, clipSlideDuration, isVideo } from "@/utils/clipTiming";
 
 import { MusicLane } from "./Track/MusicLane";
 import { SlideBlock } from "./Track/SlideBlock";
@@ -60,11 +73,16 @@ export function Timeline() {
   const currentSlideId = useGalleryStore((state) => state.currentSlideId);
   const selectedSlideIds = useGalleryStore((state) => state.selectedSlideIds);
   const isPlaying = useGalleryStore((state) => state.isPlaying);
-  const insertTitleSlide = useGalleryStore((state) => state.insertTitleSlide);
 
   const [pixelsPerSecond, setPixelsPerSecond] = useState(40);
   const [view, setView] = useState({ left: 0, width: 0 });
   const [dragSourceId, setDragSourceId] = useState<null | string>(null);
+  const [menuSlideId, setMenuSlideId] = useState<null | string>(null);
+  const [resizeReadout, setResizeReadout] = useState<null | {
+    onBeat: boolean;
+    seconds: number;
+    x: number;
+  }>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
@@ -321,6 +339,11 @@ export function Timeline() {
           ? seconds
           : snapSeconds(seconds, snapTargets, BEAT_SNAP_TOLERANCE);
         const duration = resizedDuration(startFrame, end * BASE_FPS);
+        setResizeReadout({
+          onBeat: !move.altKey && snapTargets.includes(end),
+          seconds: duration / BASE_FPS,
+          x: INSET + frameToX(startFrame + duration, zoomRef.current),
+        });
         const current = useGalleryStore.getState();
         const slide = current.slides.find((s) => s.id === slideId);
         if (!slide) return;
@@ -339,6 +362,7 @@ export function Timeline() {
       };
       const onEnd = () => {
         isResizingRef.current = false;
+        setResizeReadout(null);
         handle.removeEventListener("pointermove", onMove);
         handle.removeEventListener("pointerup", onEnd);
         handle.removeEventListener("pointercancel", onEnd);
@@ -350,10 +374,23 @@ export function Timeline() {
     [pointerToX]
   );
 
-  const handleAddTitle = () => {
-    const id = insertTitleSlide(currentSlideId);
-    focusSlide(id);
+  const handleAddTitle = () => addTitleSlide(currentSlideId);
+
+  const handleContextMenu = (event: React.MouseEvent) => {
+    const block = (event.target as Element).closest<HTMLElement>(
+      "[data-slide-id]"
+    );
+    const slideId = block?.dataset.slideId ?? null;
+    setMenuSlideId(slideId);
+    const state = useGalleryStore.getState();
+    if (slideId && !state.selectedSlideIds.has(slideId)) {
+      state.selectSlide(slideId, false);
+    }
   };
+
+  const menuSlide = slides.find((slide) => slide.id === menuSlideId);
+  const menuSlideHasVideo =
+    menuSlide?.photoIds.some((id) => isVideo(photos[id])) ?? false;
 
   const markerX =
     laneDrop.gap === null
@@ -367,7 +404,7 @@ export function Timeline() {
   return (
     <section
       aria-label="Timeline"
-      className="bg-panel flex shrink-0 flex-col border-t"
+      className="bg-panel flex min-h-0 flex-1 flex-col border-t"
     >
       <div className="flex h-11 items-center gap-2 border-b px-2">
         <Transport totalFrames={totalFrames} />
@@ -425,7 +462,7 @@ export function Timeline() {
         </div>
       </div>
 
-      <div className="flex max-h-[34vh] min-h-0 overflow-y-auto">
+      <div className="flex min-h-0 flex-1 overflow-y-auto">
         <div className="bg-background/50 text-muted-foreground w-10 shrink-0 border-r">
           <div className="border-b" style={{ height: RULER_HEIGHT }} />
           <LaneHeader height={SLIDE_LANE_HEIGHT} icon={Film} label="Slides" />
@@ -459,66 +496,159 @@ export function Timeline() {
               shownRight={shownRight}
               totalSeconds={contentSeconds}
             />
-            <div
-              aria-label="Slides"
-              aria-multiselectable
-              className="relative"
-              onDragLeave={laneDrop.onDragLeave}
-              onDragOver={laneDrop.onDragOver}
-              onDrop={laneDrop.onDrop}
-              role="listbox"
-              style={{ height: SLIDE_LANE_HEIGHT }}
-            >
-              {slides.length === 0 && (
+            <ContextMenu>
+              <ContextMenuTrigger asChild onContextMenu={handleContextMenu}>
                 <div
-                  className="border-muted-foreground/25 text-muted-foreground absolute inset-y-2 flex items-center rounded-md border-2 border-dashed px-4 text-xs"
-                  style={{ left: INSET, right: INSET }}
+                  aria-label="Slides"
+                  aria-multiselectable
+                  className="relative"
+                  onDragLeave={laneDrop.onDragLeave}
+                  onDragOver={laneDrop.onDragOver}
+                  onDrop={laneDrop.onDrop}
+                  role="listbox"
+                  style={{ height: SLIDE_LANE_HEIGHT }}
                 >
-                  Slides appear here. Drag media from the library, or select it
-                  and click Create slides.
+                  {slides.length === 0 && (
+                    <div
+                      className="border-muted-foreground/25 text-muted-foreground absolute inset-y-2 flex items-center rounded-md border-2 border-dashed px-4 text-xs"
+                      style={{ left: INSET, right: INSET }}
+                    >
+                      Slides appear here. Drag media from the library, or select
+                      it and click Create slides.
+                    </div>
+                  )}
+                  {shownIndexes.map((index) => {
+                    const slide = slides[index];
+                    return (
+                      <SlideBlock
+                        aspect={aspect}
+                        backgroundColor={settings.backgroundColor}
+                        captionColor={settings.captionStyle.color}
+                        dropSlotIndex={
+                          laneDrop.slotTarget?.slideId === slide.id
+                            ? laneDrop.slotTarget.slotIndex
+                            : null
+                        }
+                        height={SLIDE_LANE_HEIGHT}
+                        index={index}
+                        isClip={clipSlideDuration(slide, photos) !== null}
+                        isCurrent={slide.id === currentSlideId}
+                        isDragging={
+                          laneDrop.isDraggingSlides &&
+                          selectedSlideIds.has(slide.id)
+                        }
+                        isSelected={selectedSlideIds.has(slide.id)}
+                        key={slide.id}
+                        left={
+                          INSET +
+                          frameToX(layout[index].startFrame, pixelsPerSecond)
+                        }
+                        onDragEnd={laneDrop.endSlideDrag}
+                        onDragStart={handleDragStart}
+                        onResizeStart={handleResizeStart}
+                        onSelect={handleSelect}
+                        photos={photos}
+                        pixelsPerSecond={pixelsPerSecond}
+                        slide={slide}
+                        slideCount={slides.length}
+                        transitionFrames={layout[index].transitionFrames}
+                      />
+                    );
+                  })}
+                  {markerX !== null && (
+                    <div
+                      aria-hidden
+                      className="bg-primary pointer-events-none absolute inset-y-0.5 z-30 w-0.5 -translate-x-1/2 rounded-full shadow-[0_0_0_2px_var(--panel)]"
+                      style={{ left: markerX }}
+                    />
+                  )}
                 </div>
-              )}
-              {shownIndexes.map((index) => {
-                const slide = slides[index];
-                return (
-                  <SlideBlock
-                    aspect={aspect}
-                    backgroundColor={settings.backgroundColor}
-                    captionColor={settings.captionStyle.color}
-                    height={SLIDE_LANE_HEIGHT}
-                    index={index}
-                    isClip={clipSlideDuration(slide, photos) !== null}
-                    isCurrent={slide.id === currentSlideId}
-                    isDragging={
-                      laneDrop.isDraggingSlides &&
-                      selectedSlideIds.has(slide.id)
-                    }
-                    isSelected={selectedSlideIds.has(slide.id)}
-                    key={slide.id}
-                    left={
-                      INSET +
-                      frameToX(layout[index].startFrame, pixelsPerSecond)
-                    }
-                    onDragEnd={laneDrop.endSlideDrag}
-                    onDragStart={handleDragStart}
-                    onResizeStart={handleResizeStart}
-                    onSelect={handleSelect}
-                    photos={photos}
-                    pixelsPerSecond={pixelsPerSecond}
-                    slide={slide}
-                    slideCount={slides.length}
-                    transitionFrames={layout[index].transitionFrames}
+              </ContextMenuTrigger>
+              {/* React events from a portal still go up the React tree. Stop
+                  them here, so the timeline does not scrub or take keys. */}
+              <ContextMenuContent
+                onClick={(event) => event.stopPropagation()}
+                onKeyDown={(event) => event.stopPropagation()}
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                {menuSlide ? (
+                  <>
+                    <ContextMenuItem onSelect={duplicateSelectedSlides}>
+                      Duplicate
+                      <ContextMenuShortcut>{MOD_KEY}D</ContextMenuShortcut>
+                    </ContextMenuItem>
+                    <ContextMenuItem
+                      onSelect={() => addTitleSlide(menuSlide.id, "before")}
+                    >
+                      Add title before
+                    </ContextMenuItem>
+                    <ContextMenuItem
+                      onSelect={() => addTitleSlide(menuSlide.id, "after")}
+                    >
+                      Add title after
+                    </ContextMenuItem>
+                    {menuSlide.layoutId !== "title" && !menuSlideHasVideo && (
+                      <ContextMenuItem
+                        onSelect={() =>
+                          recordChange(
+                            menuSlide.blurred
+                              ? "Show photos sharp"
+                              : "Blur photos",
+                            () =>
+                              useGalleryStore
+                                .getState()
+                                .updateSlide(menuSlide.id, {
+                                  blurred: menuSlide.blurred ? undefined : true,
+                                })
+                          )
+                        }
+                      >
+                        {menuSlide.blurred
+                          ? "Show photos sharp"
+                          : "Blur photos"}
+                      </ContextMenuItem>
+                    )}
+                    <ContextMenuSeparator />
+                    <ContextMenuItem
+                      onSelect={() =>
+                        deleteSlidesWithToast([
+                          ...useGalleryStore.getState().selectedSlideIds,
+                        ])
+                      }
+                      variant="destructive"
+                    >
+                      {selectedSlideIds.size > 1
+                        ? `Delete ${selectedSlideIds.size} slides`
+                        : "Delete"}
+                      <ContextMenuShortcut>Del</ContextMenuShortcut>
+                    </ContextMenuItem>
+                  </>
+                ) : (
+                  <ContextMenuItem onSelect={() => addTitleSlide(null)}>
+                    Add title at the end
+                  </ContextMenuItem>
+                )}
+              </ContextMenuContent>
+            </ContextMenu>
+            {resizeReadout && (
+              <>
+                {resizeReadout.onBeat && (
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute top-0 bottom-0 z-30 w-px border-l border-dashed border-amber-500"
+                    style={{ left: resizeReadout.x }}
                   />
-                );
-              })}
-              {markerX !== null && (
+                )}
                 <div
-                  aria-hidden
-                  className="bg-primary pointer-events-none absolute inset-y-0.5 z-30 w-0.5 -translate-x-1/2 rounded-full shadow-[0_0_0_2px_var(--panel)]"
-                  style={{ left: markerX }}
-                />
-              )}
-            </div>
+                  aria-live="polite"
+                  className="bg-foreground text-background pointer-events-none absolute top-0.5 z-40 -translate-x-1/2 rounded px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap tabular-nums shadow"
+                  style={{ left: resizeReadout.x }}
+                >
+                  {resizeReadout.seconds.toFixed(1)} s
+                  {resizeReadout.onBeat && " · on beat"}
+                </div>
+              </>
+            )}
             {audioTracks.map((track) => (
               <MusicLane
                 height={MUSIC_LANE_HEIGHT}

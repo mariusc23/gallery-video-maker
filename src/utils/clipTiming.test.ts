@@ -10,6 +10,7 @@ import {
   formatClipTime,
   isVideo,
   normalizeSlides,
+  trimPointOffset,
 } from "./clipTiming";
 
 const crop = { objectFit: "cover" as const, offsetX: 0, offsetY: 0 };
@@ -108,5 +109,28 @@ describe("formatClipTime", () => {
     expect(formatClipTime(45)).toBe("0:01.5");
     expect(formatClipTime(1799)).toBe("1:00.0");
     expect(formatClipTime(1830)).toBe("1:01.0");
+  });
+});
+
+describe("trimPointOffset", () => {
+  const video = makeVideo("v", 4);
+
+  it("shows the trim start on the first frame of the slide", () => {
+    const slide = makeSlide("s", ["v"]);
+    slide.slotCrops = [{ ...crop, trimEnd: 100, trimStart: 40 }];
+    expect(trimPointOffset(slide, 0, video, "start")).toBe(0);
+  });
+
+  it("shows the trim end on the last frame of the clip", () => {
+    const slide = { ...makeSlide("s", ["v"]), duration: 60 };
+    slide.slotCrops = [{ ...crop, trimEnd: 100, trimStart: 40 }];
+    expect(trimPointOffset(slide, 0, video, "end")).toBe(59);
+  });
+
+  it("stops at the last frame of a slide that is shorter than the clip", () => {
+    const slide = { ...makeSlide("s", ["p", "v"], "split-horizontal") };
+    slide.duration = 30;
+    slide.slotCrops = [crop, { ...crop, trimEnd: 100, trimStart: 40 }];
+    expect(trimPointOffset(slide, 1, video, "end")).toBe(29);
   });
 });

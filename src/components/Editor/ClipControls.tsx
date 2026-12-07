@@ -1,7 +1,10 @@
 import { Volume2, VolumeX } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 import type { Photo, SlotCropConfig } from "@/types";
 
+import { slideStartFrame } from "@/app/slideNavigation";
+import { pausePlayer, seekPlayer } from "@/components/Preview/playerBridge";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { beginPointerGesture, recordChange } from "@/store/history";
@@ -12,6 +15,8 @@ import {
   clipRange,
   formatClipTime,
   MIN_TRIM_FRAMES,
+  type TrimPoint,
+  trimPointOffset,
 } from "@/utils/clipTiming";
 
 interface ClipControlsProps {
@@ -31,13 +36,40 @@ export function ClipControls({
   const total = clipFrameCount(photo);
   const range = clipRange(photo, crop);
   const hasAudio = photo.video?.hasAudio ?? false;
+  const seekPoint = useRef<TrimPoint>("start");
+  const seekRequest = useRef(0);
 
-  const handleTrim = ([trimStart, trimEnd]: number[]) =>
+  useEffect(() => () => cancelAnimationFrame(seekRequest.current), []);
+
+  const showTrimPoint = (point: TrimPoint) => {
+    seekPoint.current = point;
+    if (seekRequest.current) return;
+    seekRequest.current = requestAnimationFrame(() => {
+      seekRequest.current = 0;
+      const { slides } = useGalleryStore.getState();
+      const slide = slides.find((s) => s.id === slideId);
+      if (!slide) return;
+      seekPlayer(
+        slideStartFrame(slides, slideId) +
+          trimPointOffset(slide, slotIndex, photo, seekPoint.current)
+      );
+    });
+  };
+
+  const handleTrim = ([trimStart, trimEnd]: number[]) => {
     recordChange(
       "Trim clip",
       () => updateSlotCrop(slideId, slotIndex, { trimEnd, trimStart }),
       { mergeKey: `trim:${slideId}:${slotIndex}` }
     );
+    if (trimStart !== range.start) showTrimPoint("start");
+    else if (trimEnd !== range.end) showTrimPoint("end");
+  };
+
+  const handleTrimPointerDown = () => {
+    beginPointerGesture("Trim clip");
+    pausePlayer();
+  };
 
   const handleToggleMute = () =>
     recordChange(crop.muted ? "Unmute clip" : "Mute clip", () =>
@@ -62,7 +94,7 @@ export function ClipControls({
           1,
           Math.min(MIN_TRIM_FRAMES, total - 1)
         )}
-        onPointerDown={() => beginPointerGesture("Trim clip")}
+        onPointerDown={handleTrimPointerDown}
         onValueChange={handleTrim}
         step={1}
         value={[range.start, range.end]}

@@ -48,7 +48,7 @@ export function Stage({
   const isPlayerReady = usePlayerStatus((state) => state.isReady);
 
   return (
-    <div className="bg-stage flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="bg-stage flex min-h-0 min-w-80 flex-1 flex-col">
       <div className="flex h-11 shrink-0 items-center gap-2 px-3">
         <AspectRatioPicker className="hover:bg-accent h-7 border-transparent bg-transparent text-xs shadow-none dark:bg-transparent" />
         {slideCount > 0 && (

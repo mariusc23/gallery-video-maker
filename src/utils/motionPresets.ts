@@ -8,7 +8,7 @@ import type {
 
 import { clampOffset } from "./cropUtils";
 import { faceMotion, framingAround } from "./faceMotion";
-import { type Size, viewportRect } from "./framing";
+import { clampScale, type Size, stillFraming, viewportRect } from "./framing";
 
 export type MotionPreset = "dynamic" | "faces" | "gentle" | "none";
 
@@ -107,6 +107,29 @@ export function limitMotion(
       end.scale,
       fit
     ),
+    start,
+  };
+}
+
+// Motion starts on the still framing. From a zoomed still, the motion zooms
+// in a small amount on the same view, or out at the largest zoom. It does not
+// pan, because a pan can move away from the view that the user chose.
+export function motionFromStill(
+  crop: SlotCropConfig,
+  photo: Photo | undefined,
+  slotAspect = 16 / 9
+): SlotMotion | undefined {
+  const start = stillFraming(crop);
+  if (start.scale === 1) {
+    return createSlotMotion("gentle", crop, photo, 0, slotAspect);
+  }
+  const zoom = MOTION_LIMITS.gentle.zoom;
+  const closer = clampScale(start.scale * zoom);
+  return {
+    end: {
+      ...start,
+      scale: closer > start.scale ? closer : start.scale / zoom,
+    },
     start,
   };
 }

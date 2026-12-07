@@ -98,6 +98,17 @@ const CASES: ParityCase[] = [
     ),
   },
   {
+    name: "a still zoom without motion",
+    slide: slide(
+      "split-horizontal",
+      ["wide", "portrait"],
+      [
+        cover({ offsetX: 0.6, offsetY: -0.4, scale: 1.8 }),
+        cover({ scale: 1.3 }),
+      ]
+    ),
+  },
+  {
     name: "a vertical frame",
     settings: { aspectRatio: "9:16" },
     size: VERTICAL,
@@ -197,6 +208,26 @@ describe("the pixel comparison", () => {
     expect(comparePixels(preview, mirrored).differentPixels).toBeGreaterThan(
       0.2
     );
+  });
+});
+
+describe("a still zoom", () => {
+  it("changes the frame", async () => {
+    const scene = {
+      frame: 45,
+      photos,
+      settings: DEFAULT_PROJECT_SETTINGS,
+      size: LANDSCAPE,
+    };
+    const plain = await exportPixels({
+      ...scene,
+      slide: slide("single", ["wide"], [cover({ offsetX: 0.6 })]),
+    });
+    const zoomed = await exportPixels({
+      ...scene,
+      slide: slide("single", ["wide"], [cover({ offsetX: 0.6, scale: 1.8 })]),
+    });
+    expect(comparePixels(plain, zoomed).differentPixels).toBeGreaterThan(0.2);
   });
 });
 

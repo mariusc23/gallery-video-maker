@@ -263,6 +263,22 @@ describe("framing in the Final Cut project", () => {
     });
   });
 
+  it("crops a still to its zoom when there is no motion", () => {
+    const slide = {
+      ...makeSlide("a", ["p", ""], "split-horizontal"),
+      slotCrops: [
+        { objectFit: "cover" as const, offsetX: 1, offsetY: 0, scale: 2 },
+      ],
+    };
+    const { mediaFiles } = build([slide]);
+    expect(mediaFiles[0].crop).toEqual({
+      height: 500,
+      width: 444,
+      x: 1056,
+      y: 250,
+    });
+  });
+
   it("animates a photo with motion inside a nested clip the size of its slot", () => {
     const { mediaFiles, xml } = build([withMotion()]);
     expect(mediaFiles).toEqual([

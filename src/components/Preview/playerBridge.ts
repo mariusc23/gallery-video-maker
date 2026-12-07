@@ -24,6 +24,10 @@ export function enterFullscreen(): void {
   activePlayer?.requestFullscreen();
 }
 
+export function pausePlayer(): void {
+  activePlayer?.pause();
+}
+
 // The store playheadFrame only changes when something seeks, so a seek to the
 // same frame after playback would not move the player. Seeking the player as
 // well makes every scrub take effect.

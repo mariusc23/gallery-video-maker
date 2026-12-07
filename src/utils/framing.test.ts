@@ -8,9 +8,12 @@ import {
   drawRects,
   framingAt,
   imagePlacement,
+  MAX_MOTION_SCALE,
   motionProgress,
   panFraming,
+  regionInView,
   slotViewport,
+  stillFraming,
   viewportRect,
 } from "./framing";
 
@@ -168,6 +171,18 @@ describe("framingAt", () => {
     });
   });
 
+  it("uses the still zoom when there is no motion", () => {
+    expect(framingAt({ ...cover(0.5, -0.2), scale: 1.5 }, 0.7)).toEqual({
+      offsetX: 0.5,
+      offsetY: -0.2,
+      scale: 1.5,
+    });
+  });
+
+  it("ignores the still zoom while there is motion", () => {
+    expect(framingAt({ ...crop, scale: 2 }, 0)).toEqual(crop.motion!.start);
+  });
+
   it("starts and ends on the motion frames", () => {
     expect(framingAt(crop, 0)).toEqual(crop.motion!.start);
     expect(framingAt(crop, 1)).toEqual(crop.motion!.end);
@@ -216,5 +231,61 @@ describe("panFraming", () => {
     expect(
       canPan("cover", { ...framing, scale: 2 }, landscape, squareTarget)
     ).toEqual({ x: true, y: true });
+  });
+});
+
+describe("stillFraming", () => {
+  it("is the cover crop when the crop has no zoom", () => {
+    expect(stillFraming(cover(0.3, 0))).toEqual({
+      offsetX: 0.3,
+      offsetY: 0,
+      scale: 1,
+    });
+  });
+
+  it("keeps the zoom between the cover crop and the largest zoom", () => {
+    expect(stillFraming({ ...cover(), scale: 10 }).scale).toBe(
+      MAX_MOTION_SCALE
+    );
+    expect(stillFraming({ ...cover(), scale: 0.5 }).scale).toBe(1);
+  });
+});
+
+describe("slotViewport without motion", () => {
+  it("zooms into the slot with the still zoom", () => {
+    expect(
+      slotViewport({ ...cover(1, 0), scale: 2 }, 0.5, landscape, squareTarget)
+    ).toEqual({ height: 500, width: 500, x: 1500, y: 250 });
+  });
+
+  it("is the same at every point of the slide", () => {
+    const crop = { ...cover(-0.4, 0.6), scale: 1.7 };
+    expect(slotViewport(crop, 0, landscape, squareTarget)).toEqual(
+      slotViewport(crop, 1, landscape, squareTarget)
+    );
+  });
+});
+
+describe("regionInView", () => {
+  const view = { height: 500, width: 500, x: 1000, y: 250 };
+
+  it("gives a box of the image as a share of the view", () => {
+    expect(
+      regionInView(
+        { height: 0.25, width: 0.125, x: 0.5, y: 0.5 },
+        landscape,
+        view
+      )
+    ).toEqual({ height: 0.5, width: 0.5, x: 0, y: 0.5 });
+  });
+
+  it("goes past the edges for a box outside the view", () => {
+    const region = regionInView(
+      { height: 0.1, width: 0.1, x: 0, y: 0 },
+      landscape,
+      view
+    );
+    expect(region.x + region.width).toBeLessThan(0);
+    expect(region.y).toBeLessThan(0);
   });
 });

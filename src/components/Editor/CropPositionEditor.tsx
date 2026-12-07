@@ -15,10 +15,21 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { recordChange } from "@/store/history";
+import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
+import { beginPointerGesture, recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { BASE_FPS, clipRange } from "@/utils/clipTiming";
-import { canPan, framingAt, panFraming, viewportRect } from "@/utils/framing";
+import {
+  canPan,
+  framingAt,
+  MAX_MOTION_SCALE,
+  panFraming,
+  type Rect,
+  regionInView,
+  stillFraming,
+  viewportRect,
+} from "@/utils/framing";
 
 interface CropPositionEditorProps {
   cropConfig: SlotCropConfig;
@@ -48,9 +59,8 @@ export function CropPositionEditor({
   const { motion, objectFit } = cropConfig;
   const isPlaying = playProgress !== null;
 
-  const savedFraming: MotionFrame = motion
-    ? motion[target]
-    : { offsetX: cropConfig.offsetX, offsetY: cropConfig.offsetY, scale: 1 };
+  const still = stillFraming(cropConfig);
+  const savedFraming: MotionFrame = motion ? motion[target] : still;
   const framing = isPlaying
     ? framingAt(cropConfig, playProgress)
     : (draft ?? savedFraming);
@@ -58,10 +68,20 @@ export function CropPositionEditor({
   const pannable = canPan(objectFit, savedFraming, photo, slotSize);
   const canDrag = !isPlaying && !pickingSubject && (pannable.x || pannable.y);
   const view = viewportRect(objectFit, framing, photo, slotSize);
-  const subjectSpot = photo.subject && {
-    left: ((photo.subject.x * photo.width - view.x) / view.width) * 100,
-    top: ((photo.subject.y * photo.height - view.y) / view.height) * 100,
-  };
+  const subjectSpot =
+    photo.subject &&
+    regionInView({ ...photo.subject, height: 0, width: 0 }, photo, view);
+  const faceRegions = isPlaying
+    ? []
+    : (photo.faces ?? [])
+        .map((face) => regionInView(face, photo, view))
+        .filter(
+          (face) =>
+            face.x < 1 &&
+            face.y < 1 &&
+            face.x + face.width > 0 &&
+            face.y + face.height > 0
+        );
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -137,6 +157,14 @@ export function CropPositionEditor({
     setDraft(null);
   };
 
+  const handleZoom = ([scale]: number[]) => {
+    recordChange(
+      "Zoom photo",
+      () => onUpdate({ scale: scale === 1 ? undefined : scale }),
+      { mergeKey: "still-zoom" }
+    );
+  };
+
   const handleReset = () => {
     saveFraming({ ...savedFraming, offsetX: 0, offsetY: 0 });
   };
@@ -180,28 +208,65 @@ export function CropPositionEditor({
               videoStartSeconds={clipRange(photo, cropConfig).start / BASE_FPS}
             />
 
+            {faceRegions.map((face, index) => (
+              <div
+                aria-hidden
+                className="pointer-events-none absolute rounded-sm border border-white/50 shadow-[0_0_0_1px_rgb(0_0_0/0.2)]"
+                data-testid="face-outline"
+                key={index}
+                style={percentBox(face)}
+              />
+            ))}
+
             {subjectSpot &&
-              subjectSpot.left >= 0 &&
-              subjectSpot.left <= 100 &&
-              subjectSpot.top >= 0 &&
-              subjectSpot.top <= 100 && (
+              subjectSpot.x >= 0 &&
+              subjectSpot.x <= 1 &&
+              subjectSpot.y >= 0 &&
+              subjectSpot.y <= 1 && (
                 <div
                   aria-hidden
                   className="pointer-events-none absolute size-6 -translate-1/2 rounded-full border-2 border-white shadow-[0_0_0_2px_rgb(0_0_0/0.5)]"
                   data-testid="subject-marker"
                   style={{
-                    left: `${subjectSpot.left}%`,
-                    top: `${subjectSpot.top}%`,
+                    left: `${subjectSpot.x * 100}%`,
+                    top: `${subjectSpot.y * 100}%`,
                   }}
                 />
               )}
 
-            {canDrag && !draft && (
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div className="rounded-full bg-black/50 px-3 py-1 text-sm text-white">
-                  Drag to adjust
-                </div>
+            {draft && (
+              <div
+                aria-hidden
+                className="pointer-events-none absolute inset-0 *:absolute *:bg-white/40 *:shadow-[0_0_1px_rgb(0_0_0/0.6)]"
+                data-testid="thirds-grid"
+              >
+                <div className="inset-y-0 left-1/3 w-px" />
+                <div className="inset-y-0 left-2/3 w-px" />
+                <div className="inset-x-0 top-1/3 h-px" />
+                <div className="inset-x-0 top-2/3 h-px" />
               </div>
+            )}
+          </div>
+
+          <div className="text-muted-foreground text-sm">
+            {pickingSubject ? (
+              <p>
+                Click the part of the photo to keep in view. Crops and Ken Burns
+                motion move toward it on every slide that shows this photo.
+              </p>
+            ) : canDrag ? (
+              <p>
+                Drag the picture to adjust which part is visible.
+                {pannable.x && " Pan left/right."}
+                {pannable.y && " Pan up/down."}
+              </p>
+            ) : objectFit === "contain" && !motion ? (
+              <p>
+                The whole picture is shown. Zoom in or switch to Fill to crop
+                it.
+              </p>
+            ) : (
+              <p>This fits the slot exactly. Zoom in to choose a part of it.</p>
             )}
           </div>
 
@@ -226,27 +291,25 @@ export function CropPositionEditor({
             )}
           </div>
 
-          <div className="text-muted-foreground text-sm">
-            {pickingSubject ? (
-              <p>
-                Click the part of the photo to keep in view. Crops and Ken Burns
-                motion move toward it on every slide that shows this photo.
-              </p>
-            ) : canDrag ? (
-              <p>
-                Drag the picture to adjust which part is visible.
-                {pannable.x && " Pan left/right."}
-                {pannable.y && " Pan up/down."}
-              </p>
-            ) : objectFit === "contain" && !motion ? (
-              <p>
-                The whole picture is shown. Switch to Fill to crop it, or turn
-                on motion to zoom in.
-              </p>
-            ) : (
-              <p>This fits the slot exactly. Zoom in to choose a part of it.</p>
-            )}
-          </div>
+          {!motion && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label>Zoom</Label>
+                <span className="text-muted-foreground text-sm">
+                  {still.scale.toFixed(2)}×
+                </span>
+              </div>
+              <Slider
+                aria-label="Zoom"
+                max={MAX_MOTION_SCALE}
+                min={1}
+                onPointerDown={() => beginPointerGesture("Zoom photo")}
+                onValueChange={handleZoom}
+                step={0.01}
+                value={[still.scale]}
+              />
+            </div>
+          )}
 
           <MotionControls
             crop={cropConfig}
@@ -276,4 +339,13 @@ export function CropPositionEditor({
       </DialogContent>
     </Dialog>
   );
+}
+
+function percentBox(box: Rect): React.CSSProperties {
+  return {
+    height: `${box.height * 100}%`,
+    left: `${box.x * 100}%`,
+    top: `${box.y * 100}%`,
+    width: `${box.width * 100}%`,
+  };
 }

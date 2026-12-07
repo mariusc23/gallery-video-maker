@@ -1,5 +1,6 @@
 import type { DraftChoices } from "@/utils/draft";
 
+import { withUndoToast } from "@/app/notify";
 import { analyzePhotos, usePhotoAnalysis } from "@/store/photoAnalysis";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { loadPlaceLookup, type PlaceLookup } from "@/utils/places";
@@ -45,7 +46,15 @@ export async function makeVideo(
   }
 
   onStep("arranging");
-  useGalleryStore.getState().makeDraft(choices, placeAt);
+  withUndoToast(
+    () => useGalleryStore.getState().makeDraft(choices, placeAt),
+    () => `Made a video with ${slideCountText()}`
+  );
+}
+
+function slideCountText(): string {
+  const count = useGalleryStore.getState().slides.length;
+  return count === 1 ? "1 slide" : `${count} slides`;
 }
 
 // Another part of the app can already be running the same work, in which

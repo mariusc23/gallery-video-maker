@@ -22,6 +22,23 @@ export interface RelayoutResult {
   slides: Slide[];
 }
 
+// Each copy goes right after its slide.
+export function duplicateSlides(
+  slides: Slide[],
+  slideIds: ReadonlySet<string>,
+  createId: () => string
+): { copyIds: string[]; slides: Slide[] } {
+  const copyIds: string[] = [];
+  const result = slides.flatMap((slide) => {
+    if (!slideIds.has(slide.id)) return [slide];
+    const copy = structuredClone(slide);
+    copy.id = createId();
+    copyIds.push(copy.id);
+    return [slide, copy];
+  });
+  return { copyIds, slides: result };
+}
+
 // Each selected slide gets the photos from the start of `photoIds` in its
 // empty slots.
 export function fillEmptySlots(
@@ -140,6 +157,25 @@ export function relayoutSlides(
     ]),
     slides: result,
   };
+}
+
+// The slide that takes the place of the current one when slides go away: the
+// next one that stays, or else the one before.
+export function slideAfterDelete(
+  slides: Slide[],
+  deleted: ReadonlySet<string>,
+  currentSlideId: null | string
+): null | string {
+  if (currentSlideId === null) return null;
+  if (!deleted.has(currentSlideId)) return currentSlideId;
+  const index = slides.findIndex((slide) => slide.id === currentSlideId);
+  const after = slides.slice(index + 1).find((slide) => !deleted.has(slide.id));
+  if (after) return after.id;
+  const before = slides
+    .slice(0, index)
+    .reverse()
+    .find((slide) => !deleted.has(slide.id));
+  return before?.id ?? null;
 }
 
 export function slideAtFrame(slides: Slide[], frame: number): null | Slide {

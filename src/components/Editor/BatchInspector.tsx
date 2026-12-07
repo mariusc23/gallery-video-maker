@@ -2,6 +2,7 @@ import { Trash2 } from "lucide-react";
 
 import type { TransitionType } from "@/types";
 
+import { deleteSlidesWithToast } from "@/app/slideActions";
 import { BatchCaptionControls } from "@/components/Captions/BatchCaptionControls";
 import { Field, Hint, Panel, PanelSection } from "@/components/Layout/Panel";
 import { BatchMotionControls } from "@/components/Motion/BatchMotionControls";
@@ -27,7 +28,6 @@ export function BatchInspector() {
   const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
   const batchUpdateSlides = useGalleryStore((state) => state.batchUpdateSlides);
   const batchChangeLayout = useGalleryStore((state) => state.batchChangeLayout);
-  const deleteSlides = useGalleryStore((state) => state.deleteSlides);
   const clearSelection = useGalleryStore((state) => state.clearSelection);
 
   const selected = slides.filter((slide) => selectedSlideIds.has(slide.id));
@@ -47,7 +47,7 @@ export function BatchInspector() {
           </Button>
           <Button
             aria-label={`Delete ${selected.length} slides`}
-            onClick={() => deleteSlides(ids)}
+            onClick={() => deleteSlidesWithToast(ids)}
             size="icon-sm"
             title="Delete selected slides (Delete)"
             variant="ghost"

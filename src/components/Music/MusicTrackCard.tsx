@@ -1,8 +1,18 @@
-import { AudioWaveform, Check, Loader2, Music, Trash2 } from "lucide-react";
+import {
+  AudioWaveform,
+  Check,
+  Loader2,
+  Music,
+  Play,
+  Square,
+  Trash2,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import type { AudioTrack } from "@/types";
 
 import { fadeOutSeconds } from "@/audio/musicEnvelope";
+import { MIN_TRACK_SECONDS } from "@/audio/trackDrag";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { beginPointerGesture, recordChange } from "@/store/history";
@@ -11,10 +21,10 @@ import {
   useGalleryStore,
 } from "@/store/useGalleryStore";
 
+import { auditionRange, startAudition } from "./audition";
 import { detectTrackBeats, useBeatDetectionStore } from "./beatDetectionStore";
 
 const MAX_FADE_SECONDS = 10;
-const MIN_TRIM_SECONDS = 1;
 
 interface MusicTrackCardProps {
   track: AudioTrack;
@@ -30,6 +40,27 @@ export function MusicTrackCard({ track, videoDuration }: MusicTrackCardProps) {
   const detectionError = useBeatDetectionStore(
     (state) => state.errors[track.id]
   );
+
+  const [isAuditioning, setIsAuditioning] = useState(false);
+  const stopAuditionRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => stopAuditionRef.current?.(), []);
+
+  const toggleAudition = () => {
+    if (stopAuditionRef.current) {
+      stopAuditionRef.current();
+      return;
+    }
+    setIsAuditioning(true);
+    stopAuditionRef.current = startAudition(
+      track.url,
+      auditionRange(track),
+      () => {
+        stopAuditionRef.current = null;
+        setIsAuditioning(false);
+      }
+    );
+  };
 
   const trimEnd = track.trimEnd ?? track.duration;
   const autoFadeOut = fadeOutSeconds(track, videoDuration);
@@ -53,6 +84,20 @@ export function MusicTrackCard({ track, videoDuration }: MusicTrackCardProps) {
             {track.beats?.length === 0 && " · No beat found"}
           </div>
         </div>
+        <Button
+          aria-label={
+            isAuditioning
+              ? `Stop ${track.name}`
+              : `Play the trimmed part of ${track.name}`
+          }
+          aria-pressed={isAuditioning}
+          onClick={toggleAudition}
+          size="icon-sm"
+          title={isAuditioning ? "Stop" : "Play the trimmed part"}
+          variant="ghost"
+        >
+          {isAuditioning ? <Square /> : <Play />}
+        </Button>
         <Button
           aria-label={`Remove ${track.name}`}
           onClick={() => removeAudioTrack(track.id)}
@@ -102,7 +147,7 @@ export function MusicTrackCard({ track, videoDuration }: MusicTrackCardProps) {
             max={track.duration}
             min={0}
             minStepsBetweenThumbs={Math.min(
-              MIN_TRIM_SECONDS * 10,
+              MIN_TRACK_SECONDS * 10,
               Math.floor(track.duration * 10)
             )}
             onPointerDown={() => beginPointerGesture("Trim music")}

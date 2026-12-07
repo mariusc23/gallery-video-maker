@@ -1,4 +1,4 @@
-import type { MotionFrame, ObjectFit, SlotCropConfig } from "@/types";
+import type { FaceBox, MotionFrame, ObjectFit, SlotCropConfig } from "@/types";
 
 import { clampOffset } from "./cropUtils";
 
@@ -59,9 +59,7 @@ export function drawRects(
 // The zoom changes geometrically, so each frame zooms by the same ratio and
 // the speed looks even from start to end.
 export function framingAt(crop: SlotCropConfig, progress: number): MotionFrame {
-  if (!crop.motion) {
-    return { offsetX: crop.offsetX, offsetY: crop.offsetY, scale: 1 };
-  }
+  if (!crop.motion) return stillFraming(crop);
   const { end, start } = crop.motion;
   const p = Math.min(1, Math.max(0, progress));
   const startScale = clampScale(start.scale);
@@ -129,6 +127,17 @@ export function panFraming(
   };
 }
 
+// The box is a share of the image and the result is a share of the viewport,
+// so a box partly or fully outside the view goes past 0 or 1.
+export function regionInView(box: FaceBox, image: Size, viewport: Rect): Rect {
+  return {
+    height: (box.height * image.height) / viewport.height,
+    width: (box.width * image.width) / viewport.width,
+    x: (box.x * image.width - viewport.x) / viewport.width,
+    y: (box.y * image.height - viewport.y) / viewport.height,
+  };
+}
+
 export function slotViewport(
   crop: SlotCropConfig,
   progress: number,
@@ -136,6 +145,14 @@ export function slotViewport(
   target: Size
 ): Rect {
   return viewportRect(crop.objectFit, framingAt(crop, progress), image, target);
+}
+
+export function stillFraming(crop: SlotCropConfig): MotionFrame {
+  return {
+    offsetX: crop.offsetX,
+    offsetY: crop.offsetY,
+    scale: clampScale(crop.scale ?? 1),
+  };
 }
 
 // The viewport is the part of the image, in image pixels, that fills the

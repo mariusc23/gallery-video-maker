@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, use } from "react";
 
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -25,6 +25,8 @@ interface PanelSectionProps {
   className?: string;
   title?: ReactNode;
 }
+
+const HeaderEnd = createContext<ReactNode>(null);
 
 export function Field({
   children,
@@ -73,6 +75,8 @@ export function Panel({
   subtitle,
   title,
 }: PanelProps) {
+  const headerEnd = use(HeaderEnd);
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
@@ -87,6 +91,7 @@ export function Panel({
           )}
         </div>
         {actions}
+        {headerEnd}
       </div>
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
         {children}
@@ -94,6 +99,16 @@ export function Panel({
       {footer && <div className="bg-panel shrink-0 border-t p-3">{footer}</div>}
     </div>
   );
+}
+
+export function PanelHeaderEnd({
+  children,
+  content,
+}: {
+  children: ReactNode;
+  content: ReactNode;
+}) {
+  return <HeaderEnd value={content}>{children}</HeaderEnd>;
 }
 
 export function PanelSection({

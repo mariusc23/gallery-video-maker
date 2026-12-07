@@ -17,13 +17,20 @@ import {
   notifyExportFinished,
   requestExportNotifications,
 } from "./exportNotifications";
+import { exportFileName } from "./exportSummary";
 import { FcpxmlExporter } from "./fcpxml/FcpxmlExporter";
 import { VideoExporter } from "./VideoExporter";
 import { WebCodecsExporter } from "./WebCodecsExporter";
 
+export interface ExportResult {
+  fileName: string;
+  size: number;
+}
+
 export function useExport() {
   const [isExporting, setIsExporting] = useState(false);
   const [progress, setProgress] = useState<ExportProgress | null>(null);
+  const [result, setResult] = useState<ExportResult | null>(null);
   const exporterRef = useRef<
     FcpxmlExporter | null | VideoExporter | WebCodecsExporter
   >(null);
@@ -38,7 +45,8 @@ export function useExport() {
       format: ExportFormat,
       resolution: ExportResolution,
       fps: ExportFps,
-      extra: Pick<ExportOptions, "maxBitrate" | "omitFinalCutPulse"> = {}
+      extra: Pick<ExportOptions, "maxBitrate" | "omitFinalCutPulse"> = {},
+      name = ""
     ) => {
       if (slides.length === 0) {
         console.error("No slides to export");
@@ -57,6 +65,7 @@ export function useExport() {
       };
 
       setIsExporting(true);
+      setResult(null);
       setProgress({
         currentFrame: 0,
         estimatedTimeRemaining: null,
@@ -95,7 +104,9 @@ export function useExport() {
               ? "mp4"
               : "webm";
 
-        downloadBlob(blob, `gallery-video-${Date.now()}.${extension}`);
+        const fileName = exportFileName(name, extension);
+        downloadBlob(blob, fileName);
+        setResult({ fileName, size: blob.size });
         notifyExportFinished({
           body:
             format === "fcpxml"
@@ -140,6 +151,7 @@ export function useExport() {
 
   const resetProgress = useCallback(() => {
     setProgress(null);
+    setResult(null);
   }, []);
 
   return {
@@ -148,6 +160,7 @@ export function useExport() {
     isExporting,
     progress,
     resetProgress,
+    result,
     startExport,
   };
 }

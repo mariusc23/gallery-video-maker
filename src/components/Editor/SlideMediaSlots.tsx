@@ -1,10 +1,12 @@
 import { Crop, GripVertical, ImagePlus, Maximize, Move, X } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { Slide, SlotCropConfig } from "@/types";
 
 import { MEDIA_DRAG_TYPE, readDraggedMedia } from "@/app/dragTypes";
 import { Hint } from "@/components/Layout/Panel";
+import { MediaFilterBar } from "@/components/MediaLibrary/MediaFilterBar";
+import { MediaGrid } from "@/components/MediaLibrary/MediaGrid";
 import { VideoBadge } from "@/components/MediaLibrary/VideoBadge";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,15 +16,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { COLLAGE_LAYOUTS, frameAspect } from "@/data/layouts";
+import { frameAspect } from "@/data/layouts";
 import { cn } from "@/lib/utils";
 import { recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { DEFAULT_SLOT_CROP } from "@/types";
 import { isVideo } from "@/utils/clipTiming";
-import { getInitialSlotCrop, getSlotCropConfig } from "@/utils/cropUtils";
+import { getSlotCropConfig } from "@/utils/cropUtils";
+import { ALL_MEDIA, filterMedia, type MediaQuery } from "@/utils/mediaFilter";
 import { slideSlotAspect } from "@/utils/motionEditing";
-import { moveMotion } from "@/utils/motionPresets";
 
 import { ClipControls } from "./ClipControls";
 import { CropPositionEditor } from "./CropPositionEditor";
@@ -36,6 +38,7 @@ export function SlideMediaSlots({ slide }: { slide: Slide }) {
   const cornerRadius = useGalleryStore((state) => state.settings.cornerRadius);
   const updateSlide = useGalleryStore((state) => state.updateSlide);
   const updateSlotCrop = useGalleryStore((state) => state.updateSlotCrop);
+  const placeMediaInSlot = useGalleryStore((state) => state.placeMediaInSlot);
 
   const [pickerSlot, setPickerSlot] = useState<null | number>(null);
   const [cropSlot, setCropSlot] = useState<null | number>(null);
@@ -47,38 +50,8 @@ export function SlideMediaSlots({ slide }: { slide: Slide }) {
   const slotAspect = (slotIndex: number) =>
     slideSlotAspect(slide, slotIndex, frameAspect(aspectRatio), look);
 
-  const assignPhoto = (slotIndex: number, photoId: string) => {
-    const photo = photos[photoId];
-    if (!photo) return;
-    const photoIds = [...slide.photoIds];
-    const label = photoIds[slotIndex] ? "Replace media" : "Add media";
-    photoIds[slotIndex] = photoId;
-    const slot = COLLAGE_LAYOUTS.find((l) => l.id === slide.layoutId)?.slots[
-      slotIndex
-    ];
-    const crop = slot
-      ? getInitialSlotCrop(photo, slotAspect(slotIndex))
-      : DEFAULT_SLOT_CROP;
-    const previous = getSlotCropConfig(slide.slotCrops, slotIndex);
-    const motion =
-      previous.motion && !isVideo(photo)
-        ? moveMotion(
-            previous.motion,
-            { crop: previous, photo: photos[slide.photoIds[slotIndex]] },
-            { crop, photo }
-          )
-        : undefined;
-    recordChange(label, () => {
-      updateSlide(slide.id, { photoIds });
-      updateSlotCrop(slide.id, slotIndex, {
-        ...crop,
-        motion,
-        muted: undefined,
-        trimEnd: undefined,
-        trimStart: undefined,
-      });
-    });
-  };
+  const assignPhoto = (slotIndex: number, photoId: string) =>
+    placeMediaInSlot(slide.id, slotIndex, photoId);
 
   const removePhoto = (slotIndex: number) => {
     const photoIds = [...slide.photoIds];
@@ -87,6 +60,7 @@ export function SlideMediaSlots({ slide }: { slide: Slide }) {
       updateSlotCrop(slide.id, slotIndex, {
         ...DEFAULT_SLOT_CROP,
         motion: undefined,
+        scale: undefined,
       });
       updateSlide(slide.id, { photoIds });
     });
@@ -301,11 +275,21 @@ function MediaPickerDialog({
   open: boolean;
 }) {
   const photos = useGalleryStore((state) => state.photos);
-  const photoList = Object.values(photos);
+  const slides = useGalleryStore((state) => state.slides);
+  const [query, setQuery] = useState<MediaQuery>(ALL_MEDIA);
+  const photoList = useMemo(() => Object.values(photos), [photos]);
+  const usedIds = useMemo(
+    () => new Set(slides.flatMap((slide) => slide.photoIds)),
+    [slides]
+  );
+  const shownList = useMemo(
+    () => filterMedia(photoList, query, usedIds),
+    [photoList, query, usedIds]
+  );
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Choose media</DialogTitle>
           <DialogDescription>
@@ -317,24 +301,41 @@ function MediaPickerDialog({
             The media library is empty
           </p>
         ) : (
-          <div className="grid grid-cols-5 gap-2">
-            {photoList.map((photo) => (
-              <button
-                className="hover:ring-primary focus-visible:ring-primary bg-muted relative aspect-square overflow-hidden rounded-md outline-none hover:ring-2 focus-visible:ring-2"
-                key={photo.id}
-                onClick={() => onPick(photo.id)}
-                title={photo.file.name}
-                type="button"
-              >
-                <img
-                  alt=""
-                  className="h-full w-full object-cover"
-                  src={photo.thumbnail}
-                />
-                <VideoBadge photo={photo} />
-              </button>
-            ))}
-          </div>
+          <>
+            <MediaFilterBar
+              onChange={setQuery}
+              query={query}
+              shownCount={shownList.length}
+              totalCount={photoList.length}
+            />
+            <div className="-mx-3 min-h-0 flex-1 overflow-y-auto">
+              <MediaGrid
+                columns={5}
+                items={shownList}
+                renderItem={(photo) => (
+                  <button
+                    className="hover:ring-primary focus-visible:ring-primary bg-muted relative aspect-square overflow-hidden rounded-md outline-none hover:ring-2 focus-visible:ring-2"
+                    key={photo.id}
+                    onClick={() => onPick(photo.id)}
+                    title={photo.file.name}
+                    type="button"
+                  >
+                    <img
+                      alt=""
+                      className="h-full w-full object-cover"
+                      src={photo.thumbnail}
+                    />
+                    <VideoBadge photo={photo} />
+                    {usedIds.has(photo.id) && (
+                      <span className="absolute right-1 bottom-1 rounded bg-black/60 px-1 py-px text-[9px] font-medium text-white">
+                        Used
+                      </span>
+                    )}
+                  </button>
+                )}
+              />
+            </div>
+          </>
         )}
       </DialogContent>
     </Dialog>

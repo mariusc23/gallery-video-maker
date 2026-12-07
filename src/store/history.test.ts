@@ -16,6 +16,7 @@ import {
   endGesture,
   type GalleryDocument,
   HISTORY_LIMIT,
+  lastChange,
   mediaInHistory,
   MERGE_WINDOW_MS,
   pickDocument,
@@ -24,6 +25,7 @@ import {
   replaceDocument,
   startGesture,
   undo,
+  undoChange,
   useHistoryStore,
 } from "./history";
 import { useGalleryStore } from "./useGalleryStore";
@@ -325,11 +327,65 @@ describe("selection and playhead", () => {
   it("restores the selection from before the step on undo", () => {
     gallery().selectSlide("s2", false);
     gallery().deleteSlides(["s2"]);
-    expect(gallery().selectedSlideIds.size).toBe(0);
+    expect([...gallery().selectedSlideIds]).toEqual(["s3"]);
 
     undo();
     expect([...gallery().selectedSlideIds]).toEqual(["s2"]);
     expect(gallery().currentSlideId).toBe("s2");
+  });
+
+  it("undoes a change by its token only while it is the newest change", () => {
+    gallery().updateSlide("s1", { duration: 30 });
+    const first = lastChange()!;
+    gallery().updateSlide("s2", { duration: 45 });
+    expect(undoChange(first)).toBe(false);
+    expect(gallery().slides[1].duration).toBe(45);
+
+    const second = lastChange()!;
+    expect(undoChange(second)).toBe(true);
+    expect(gallery().slides[1].duration).toBe(90);
+    expect(undoChange(first)).toBe(true);
+    expect(gallery().slides[0].duration).toBe(90);
+  });
+
+  it("selects the next slide after a delete, or the one before at the end", () => {
+    gallery().selectSlide("s4", false);
+    gallery().deleteSlides(["s4"]);
+    expect(gallery().currentSlideId).toBe("s3");
+    gallery().deleteSlides(["s1", "s2", "s3"]);
+    expect(gallery().currentSlideId).toBeNull();
+    expect(gallery().selectedSlideIds.size).toBe(0);
+  });
+
+  it("duplicates slides right after themselves and selects the copies", () => {
+    gallery().selectSlide("s2", false);
+    const copies = gallery().duplicateSlides(["s2"]);
+    expect(gallery().slides.map((slide) => slide.photoIds[0])).toEqual([
+      "p1",
+      "p2",
+      "p2",
+      "p3",
+      "p4",
+    ]);
+    expect(gallery().slides[2].id).toBe(copies[0]);
+    expect([...gallery().selectedSlideIds]).toEqual(copies);
+    undo();
+    expect(gallery().slides).toHaveLength(4);
+  });
+
+  it("adds a title before the first slide", () => {
+    gallery().insertTitleSlide("s1", undefined, "before");
+    expect(gallery().slides[0].layoutId).toBe("title");
+    expect(gallery().slides[1].id).toBe("s1");
+  });
+
+  it("puts dropped media into a slot as one undo step", () => {
+    gallery().placeMediaInSlot("s4", 1, "p5");
+    expect(gallery().slides[3].photoIds).toEqual(["p4", "p5"]);
+    gallery().placeMediaInSlot("s1", 0, "p6");
+    expect(gallery().slides[0].photoIds).toEqual(["p6"]);
+    undo();
+    expect(gallery().slides[0].photoIds).toEqual(["p1"]);
   });
 
   it("restores the selection from after the step on redo", () => {

@@ -58,6 +58,29 @@ let isApplying = false;
 let mergeTarget: null | { entry: HistoryEntry; key: string; time: number } =
   null;
 
+// Analysis results, such as the beats of a song, are facts about the media
+// and not edits. They go into every version in the history, so that undo and
+// redo keep them and they are not an undo step of their own. The update must
+// return the same document when it changes nothing.
+export function applyToEveryVersion(
+  update: (document: GalleryDocument) => GalleryDocument
+): void {
+  for (const entry of [...past, ...future]) {
+    entry.before = update(entry.before);
+    entry.after = update(entry.after);
+  }
+  if (pending) pending.before = update(pending.before);
+  const current = readDocument();
+  const next = update(current);
+  if (next === current) return;
+  isApplying = true;
+  try {
+    galleryStore().setState(next);
+  } finally {
+    isApplying = false;
+  }
+}
+
 export function beginPointerGesture(label: string): void {
   startGesture(label);
   const finish = () => {
@@ -110,6 +133,11 @@ export function hasContent(
     document.audioTracks.length > 0 ||
     Object.keys(document.photos).length > 0
   );
+}
+
+// An opaque token for the newest change in the history, for undoChange.
+export function lastChange(): null | object {
+  return past.at(-1) ?? null;
 }
 
 export function mediaInHistory(): {
@@ -205,6 +233,12 @@ export function undo(): void {
   mergeTarget = null;
   apply(entry.before, entry.selectionBefore);
   publish();
+}
+
+export function undoChange(change: object): boolean {
+  if (pending || past.at(-1) !== change) return false;
+  undo();
+  return true;
 }
 
 function apply(document: GalleryDocument, selection: Selection): void {

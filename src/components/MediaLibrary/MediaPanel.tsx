@@ -1,11 +1,13 @@
-import { ImagePlus, LoaderCircle, Plus } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { ImagePlus, LoaderCircle, Plus, Trash2 } from "lucide-react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { AspectRatioId } from "@/types";
 
 import { MEDIA_DRAG_TYPE } from "@/app/dragTypes";
 import { importFiles, MEDIA_FILE_ACCEPT } from "@/app/importFiles";
 import { isTextEntry } from "@/app/keys";
+import { requestMediaRemoval } from "@/app/mediaRemoval";
+import { withUndoToast } from "@/app/notify";
 import { focusFirstSlideFrom } from "@/app/slideNavigation";
 import { useFilePicker } from "@/app/useFilePicker";
 import { setMediaSelection, useWorkspace } from "@/app/workspace";
@@ -22,10 +24,13 @@ import {
 } from "@/components/ui/select";
 import { layoutsForAspect } from "@/data/layouts";
 import { useGalleryStore } from "@/store/useGalleryStore";
+import { ALL_MEDIA, filterMedia, type MediaQuery } from "@/utils/mediaFilter";
 
+import { MediaFilterBar } from "./MediaFilterBar";
 import { MediaGrid } from "./MediaGrid";
 import { MediaItem } from "./MediaItem";
 import { MediaLibraryTools } from "./MediaLibraryTools";
+import { RemoveMediaDialog } from "./RemoveMediaDialog";
 
 const AUTO_LAYOUT_HINTS: Record<AspectRatioId, string> = {
   "1:1":
@@ -46,6 +51,15 @@ export function MediaPanel() {
     () => new Set(slides.flatMap((slide) => slide.photoIds)),
     [slides]
   );
+  const [query, setQuery] = useState<MediaQuery>(ALL_MEDIA);
+  const shownList = useMemo(
+    () => filterMedia(photoList, query, usedIds),
+    [photoList, query, usedIds]
+  );
+  const shownIdsRef = useRef<string[]>([]);
+  useLayoutEffect(() => {
+    shownIdsRef.current = shownList.map((photo) => photo.id);
+  }, [shownList]);
   const anchorRef = useRef<null | string>(null);
   const picker = useFilePicker(MEDIA_FILE_ACCEPT, (files) => {
     void importFiles(files);
@@ -58,7 +72,7 @@ export function MediaPanel() {
       const anchor = anchorRef.current;
       if (event.shiftKey && anchor) {
         event.preventDefault();
-        const ids = Object.keys(useGalleryStore.getState().photos);
+        const ids = shownIdsRef.current;
         const from = ids.indexOf(anchor);
         const to = ids.indexOf(photoId);
         if (from !== -1 && to !== -1) {
@@ -84,9 +98,7 @@ export function MediaPanel() {
     (photoId: string, event: React.DragEvent) => {
       const current = useWorkspace.getState().mediaSelection;
       const ids = current.has(photoId)
-        ? Object.keys(useGalleryStore.getState().photos).filter((id) =>
-            current.has(id)
-          )
+        ? shownIdsRef.current.filter((id) => current.has(id))
         : [photoId];
       event.dataTransfer.effectAllowed = "copy";
       event.dataTransfer.setData(MEDIA_DRAG_TYPE, JSON.stringify(ids));
@@ -101,7 +113,7 @@ export function MediaPanel() {
   return (
     <div
       className="h-full outline-none"
-      onKeyDown={handleMediaKeys}
+      onKeyDown={(event) => handleMediaKeys(event, shownIdsRef.current)}
       tabIndex={-1}
     >
       <Panel
@@ -120,7 +132,9 @@ export function MediaPanel() {
               <Hint>Select media to make slides, or drag it onto a slide.</Hint>
               <Button
                 className="shrink-0"
-                onClick={() => setMediaSelection(Object.keys(photos))}
+                onClick={() =>
+                  setMediaSelection(shownList.map((photo) => photo.id))
+                }
                 size="sm"
                 variant="ghost"
               >
@@ -164,7 +178,13 @@ export function MediaPanel() {
           )
         ) : (
           <>
-            <div className="px-3 pt-3">
+            <div className="space-y-2 px-3 pt-3">
+              <MediaFilterBar
+                onChange={setQuery}
+                query={query}
+                shownCount={shownList.length}
+                totalCount={photoList.length}
+              />
               <MediaLibraryTools
                 onArranged={() => setMediaSelection([])}
                 photoIds={photoList.map((photo) => photo.id)}
@@ -172,7 +192,7 @@ export function MediaPanel() {
               />
             </div>
             <MediaGrid
-              items={photoList}
+              items={shownList}
               renderItem={(photo) => (
                 <MediaItem
                   isSelected={selection.has(photo.id)}
@@ -187,15 +207,16 @@ export function MediaPanel() {
           </>
         )}
       </Panel>
+      <RemoveMediaDialog />
     </div>
   );
 }
 
-// Inside the media panel, Cmd/Ctrl+A and Esc act on the media and not on
+// Inside the media panel, Cmd/Ctrl+A, Delete and Esc act on the media and not on
 // the slides. The window shortcuts skip events that are already handled.
 // Events from menus that the panel opens in a portal also come here, so
 // the target must be in the panel itself.
-function handleMediaKeys(event: React.KeyboardEvent) {
+function handleMediaKeys(event: React.KeyboardEvent, shownIds: string[]) {
   if (
     !event.currentTarget.contains(event.target as Node) ||
     isTextEntry(event.target)
@@ -214,8 +235,21 @@ function handleMediaKeys(event: React.KeyboardEvent) {
     event.key.toLowerCase() === "a"
   ) {
     event.preventDefault();
-    setMediaSelection(Object.keys(useGalleryStore.getState().photos));
+    setMediaSelection(shownIds);
+    return;
   }
+  if (event.key === "Delete" || event.key === "Backspace") {
+    const selection = useWorkspace.getState().mediaSelection;
+    if (selection.size === 0) return;
+    event.preventDefault();
+    requestMediaRemoval(orderedIds(selection));
+  }
+}
+
+function orderedIds(selection: ReadonlySet<string>): string[] {
+  return Object.keys(useGalleryStore.getState().photos).filter((id) =>
+    selection.has(id)
+  );
 }
 
 function SelectionActions() {
@@ -230,19 +264,24 @@ function SelectionActions() {
       selectedSlideIds.has(slide.id) && slide.photoIds.some((id) => !id)
   );
 
-  const orderedSelection = () =>
-    Object.keys(useGalleryStore.getState().photos).filter((id) =>
-      selection.has(id)
-    );
+  const orderedSelection = () => orderedIds(selection);
 
   const handleCreate = () => {
     const state = useGalleryStore.getState();
     const firstNewIndex = state.slides.length;
-    if (layoutId === "auto") {
-      state.createSlidesAutoLayout(orderedSelection());
-    } else {
-      state.createSlidesFromPhotos(orderedSelection(), layoutId);
-    }
+    withUndoToast(
+      () => {
+        if (layoutId === "auto") {
+          state.createSlidesAutoLayout(orderedSelection());
+        } else {
+          state.createSlidesFromPhotos(orderedSelection(), layoutId);
+        }
+      },
+      () => {
+        const added = useGalleryStore.getState().slides.length - firstNewIndex;
+        return added === 1 ? "Created 1 slide" : `Created ${added} slides`;
+      }
+    );
     setMediaSelection([]);
     setLayoutId("auto");
     focusFirstSlideFrom(firstNewIndex);
@@ -257,13 +296,24 @@ function SelectionActions() {
     <div className="space-y-3">
       <div className="flex items-center justify-between text-xs">
         <span className="font-medium">{selection.size} selected</span>
-        <button
-          className="text-muted-foreground hover:text-foreground"
-          onClick={() => setMediaSelection([])}
-          type="button"
-        >
-          Clear
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            className="text-muted-foreground hover:text-destructive flex items-center gap-1"
+            onClick={() => requestMediaRemoval(orderedSelection())}
+            title="Remove from library (Delete)"
+            type="button"
+          >
+            <Trash2 className="size-3.5" />
+            Remove
+          </button>
+          <button
+            className="text-muted-foreground hover:text-foreground"
+            onClick={() => setMediaSelection([])}
+            type="button"
+          >
+            Clear
+          </button>
+        </div>
       </div>
       {selection.size > 1 && (
         <div className="space-y-1.5">

@@ -5,8 +5,13 @@ import type { MotionFrame } from "@/types";
 import { makePhoto } from "@/test/fixtures";
 import { DEFAULT_SLOT_CROP } from "@/types";
 
-import { viewportRect } from "./framing";
-import { createSlotMotion, moveMotion, subjectCenter } from "./motionPresets";
+import { MAX_MOTION_SCALE, viewportRect } from "./framing";
+import {
+  createSlotMotion,
+  motionFromStill,
+  moveMotion,
+  subjectCenter,
+} from "./motionPresets";
 
 describe("createSlotMotion", () => {
   it("adds no motion for the none preset", () => {
@@ -145,5 +150,34 @@ describe("moveMotion", () => {
       end: { offsetX: 0.35, offsetY: 0, scale: 1.3 },
       start: { offsetX: 0.6, offsetY: 0, scale: 1 },
     });
+  });
+});
+
+describe("motionFromStill", () => {
+  const photo = {
+    ...makePhoto("p"),
+    faces: [{ height: 0.2, width: 0.2, x: 0.6, y: 0.1 }],
+  };
+
+  it("starts on the crop when the still has no zoom", () => {
+    const crop = { ...DEFAULT_SLOT_CROP, offsetX: 0.4 };
+    const motion = motionFromStill(crop, photo)!;
+    expect(motion.start).toEqual({ offsetX: 0.4, offsetY: 0, scale: 1 });
+    expect(motion.end.scale).toBeGreaterThan(1);
+  });
+
+  it("starts on a zoomed still and zooms in without a pan", () => {
+    const crop = { ...DEFAULT_SLOT_CROP, offsetX: -0.5, scale: 2 };
+    const motion = motionFromStill(crop, photo)!;
+    expect(motion.start).toEqual({ offsetX: -0.5, offsetY: 0, scale: 2 });
+    expect(motion.end.offsetX).toBe(-0.5);
+    expect(motion.end.scale).toBeGreaterThan(2);
+  });
+
+  it("zooms out from a still at the largest zoom", () => {
+    const crop = { ...DEFAULT_SLOT_CROP, scale: MAX_MOTION_SCALE };
+    const motion = motionFromStill(crop, photo)!;
+    expect(motion.start.scale).toBe(MAX_MOTION_SCALE);
+    expect(motion.end.scale).toBeLessThan(MAX_MOTION_SCALE);
   });
 });

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 
+import { withUndoToast } from "@/app/notify";
 import { TitlePlacement } from "@/components/Captions/TitlePlacement";
 import { Button } from "@/components/ui/button";
 import {
@@ -129,7 +130,15 @@ export function ArrangeByDateDialog({
     setOptions((current) => ({ ...current, ...changes }));
 
   const arrange = (mode: "append" | "replace") => {
-    arrangePhotosByDate(photoIds, options, mode, placeAt);
+    const before = useGalleryStore.getState().slides.length;
+    withUndoToast(
+      () => arrangePhotosByDate(photoIds, options, mode, placeAt),
+      () => {
+        const after = useGalleryStore.getState().slides.length;
+        const added = mode === "replace" ? after : after - before;
+        return `Arranged ${added === 1 ? "1 slide" : `${added} slides`} by date`;
+      }
+    );
     onOpenChange(false);
     onArranged();
   };

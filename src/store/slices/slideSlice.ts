@@ -1,12 +1,16 @@
 import type { Slide, SlideCaption, SlotCropConfig } from "@/types";
 
+import { generateId } from "@/utils/photoUtils";
 import {
+  duplicateSlides,
   fillEmptySlots,
   moveSlidesTo,
+  slideAfterDelete,
   slideAtFrame,
   totalFrames,
   withSlotCrop,
 } from "@/utils/slideEdits";
+import { withMediaInSlot } from "@/utils/slotMedia";
 import { makeTitleSlide } from "@/utils/titleSlides";
 
 import type { SliceCreator } from "./types";
@@ -20,12 +24,19 @@ export interface SlideSlice {
     updates: Partial<Omit<Slide, "id" | "layoutId" | "photoIds">>
   ) => void;
   deleteSlides: (slideIds: string[]) => void;
+  duplicateSlides: (slideIds: string[]) => string[];
   getSlideAtFrame: (frame: number) => null | Slide;
   getTotalDuration: () => number;
   insertTitleSlide: (
-    afterSlideId: null | string,
-    caption?: Partial<SlideCaption>
+    anchorSlideId: null | string,
+    caption?: Partial<SlideCaption>,
+    place?: "after" | "before"
   ) => string;
+  placeMediaInSlot: (
+    slideId: string,
+    slotIndex: number,
+    photoId: string
+  ) => void;
   reorderSelectedSlides: (targetIndex: number) => void;
   reorderSlides: (oldIndex: number, newIndex: number) => void;
   slides: Slide[];
@@ -64,29 +75,65 @@ export const createSlideSlice: SliceCreator<SlideSlice> = (set, get) => ({
     recordChange(slideIds.length === 1 ? "Delete slide" : "Delete slides", () =>
       set((state) => {
         const deleted = new Set(slideIds);
+        const currentSlideId = slideAfterDelete(
+          state.slides,
+          deleted,
+          state.currentSlideId
+        );
+        const kept = [...state.selectedSlideIds].filter(
+          (id) => !deleted.has(id)
+        );
         return {
-          currentSlideId: deleted.has(state.currentSlideId ?? "")
-            ? null
-            : state.currentSlideId,
+          currentSlideId,
           selectedSlideIds: new Set(
-            [...state.selectedSlideIds].filter((id) => !deleted.has(id))
+            kept.length > 0 || currentSlideId === null ? kept : [currentSlideId]
           ),
           slides: state.slides.filter((slide) => !deleted.has(slide.id)),
         };
       })
     ),
 
+  duplicateSlides: (slideIds) => {
+    let copyIds: string[] = [];
+    recordChange(
+      slideIds.length === 1 ? "Duplicate slide" : "Duplicate slides",
+      () =>
+        set((state) => {
+          const result = duplicateSlides(
+            state.slides,
+            new Set(slideIds),
+            generateId
+          );
+          copyIds = result.copyIds;
+          return {
+            currentSlideId: copyIds[0] ?? state.currentSlideId,
+            selectedSlideIds: new Set(copyIds),
+            slides: result.slides,
+          };
+        })
+    );
+    return copyIds;
+  },
+
   getSlideAtFrame: (frame) => slideAtFrame(get().slides, frame),
 
   getTotalDuration: () => totalFrames(get().slides),
 
-  insertTitleSlide: (afterSlideId, caption) => {
+  insertTitleSlide: (anchorSlideId, caption, place = "after") => {
     const slide = makeTitleSlide(caption);
     recordChange("Add title slide", () =>
       set((state) => {
-        const index = state.slides.findIndex((s) => s.id === afterSlideId);
+        const index = state.slides.findIndex((s) => s.id === anchorSlideId);
         const slides = [...state.slides];
-        slides.splice(index === -1 ? slides.length : index + 1, 0, slide);
+        const at =
+          index === -1
+            ? place === "before"
+              ? 0
+              : slides.length
+            : place === "before"
+              ? index
+              : index + 1;
+        slides.splice(at, 0, slide);
         return {
           currentSlideId: slide.id,
           selectedSlideIds: new Set([slide.id]),
@@ -95,6 +142,29 @@ export const createSlideSlice: SliceCreator<SlideSlice> = (set, get) => ({
       })
     );
     return slide.id;
+  },
+
+  placeMediaInSlot: (slideId, slotIndex, photoId) => {
+    const { slides } = get();
+    const slide = slides.find((s) => s.id === slideId);
+    if (!slide) return;
+    recordChange(
+      slide.photoIds[slotIndex] ? "Replace media" : "Add media",
+      () =>
+        set((state) => ({
+          slides: state.slides.map((s) =>
+            s.id === slideId
+              ? withMediaInSlot(
+                  s,
+                  slotIndex,
+                  photoId,
+                  state.photos,
+                  state.settings
+                )
+              : s
+          ),
+        }))
+    );
   },
 
   reorderSelectedSlides: (targetIndex) => {

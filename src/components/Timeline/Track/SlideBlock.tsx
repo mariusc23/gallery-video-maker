@@ -14,6 +14,7 @@ export interface SlideBlockProps {
   aspect: number;
   backgroundColor: string;
   captionColor: string;
+  dropSlotIndex: null | number;
   height: number;
   index: number;
   isClip: boolean;
@@ -40,6 +41,7 @@ export const SlideBlock = memo(function SlideBlock({
   aspect,
   backgroundColor,
   captionColor,
+  dropSlotIndex,
   height,
   index,
   isClip,
@@ -75,9 +77,11 @@ export const SlideBlock = memo(function SlideBlock({
         "bg-muted absolute top-1.5 cursor-grab overflow-hidden rounded-md text-[10px] ring-1 ring-black/10 transition-[opacity,box-shadow] select-none ring-inset active:cursor-grabbing dark:ring-white/10",
         isSelected && "ring-primary/70 ring-2",
         isCurrent && "ring-primary z-10 shadow-md ring-2",
-        isDragging && "opacity-40"
+        isDragging && "opacity-40",
+        dropSlotIndex !== null && "ring-primary z-10 ring-2"
       )}
       data-slide-block
+      data-slide-id={slide.id}
       draggable
       onClick={(event) => onSelect(slide.id, event)}
       onDragEnd={onDragEnd}
@@ -100,6 +104,7 @@ export const SlideBlock = memo(function SlideBlock({
         <SlideThumbnail
           aspect={aspect}
           backgroundColor={slide.backgroundColor ?? backgroundColor}
+          dropSlotIndex={dropSlotIndex}
           height={height - 12}
           photos={photos}
           slide={slide}
@@ -146,12 +151,14 @@ export const SlideBlock = memo(function SlideBlock({
 function SlideThumbnail({
   aspect,
   backgroundColor,
+  dropSlotIndex,
   height,
   photos,
   slide,
 }: {
   aspect: number;
   backgroundColor: string;
+  dropSlotIndex: null | number;
   height: number;
   photos: Record<string, Photo>;
   slide: Slide;
@@ -168,6 +175,7 @@ function SlideThumbnail({
         return (
           <div
             className="absolute overflow-hidden"
+            data-slot-index={slotIndex}
             key={slot.id}
             style={{
               height: `${slot.height}%`,
@@ -191,6 +199,19 @@ function SlideThumbnail({
           </div>
         );
       })}
+      {dropSlotIndex !== null && layout.slots[dropSlotIndex] && (
+        <div
+          aria-hidden
+          className="bg-primary/45 ring-primary pointer-events-none absolute ring-2 ring-inset"
+          style={{
+            height: `${layout.slots[dropSlotIndex].height}%`,
+            left: `${layout.slots[dropSlotIndex].x}%`,
+            top: `${layout.slots[dropSlotIndex].y}%`,
+            width: `${layout.slots[dropSlotIndex].width}%`,
+            zIndex: 20,
+          }}
+        />
+      )}
       {slide.blurred && slide.caption?.text && (
         <div className="absolute inset-0 flex items-center justify-center px-1 text-center leading-tight text-white">
           <span className="line-clamp-2">{slide.caption.text}</span>

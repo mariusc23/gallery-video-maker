@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { withUndoToast } from "@/app/notify";
 import { Field, Hint } from "@/components/Layout/Panel";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -37,7 +38,12 @@ export function FitToBeatsControl() {
         <Button
           className="flex-1"
           disabled={!beatTrack || slideCount === 0}
-          onClick={() => fitSlidesToBeats(count)}
+          onClick={() =>
+            withUndoToast(
+              () => fitSlidesToBeats(count),
+              () => `Fitted ${slideCount} slides to the beats`
+            )
+          }
           size="sm"
           variant="secondary"
         >
@@ -46,7 +52,12 @@ export function FitToBeatsControl() {
         <Button
           className="flex-1"
           disabled={!beatTrack || selectedSlideIds.size === 0}
-          onClick={() => fitSlidesToBeats(count, selectedSlideIds)}
+          onClick={() =>
+            withUndoToast(
+              () => fitSlidesToBeats(count, selectedSlideIds),
+              () => `Fitted ${selectedSlideIds.size} slides to the beats`
+            )
+          }
           size="sm"
           variant="secondary"
         >
