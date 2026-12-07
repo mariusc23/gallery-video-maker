@@ -86,7 +86,7 @@ function RailButton({
       </span>
       {label}
       {badge !== undefined && badge > 0 && (
-        <span className="bg-muted-foreground/15 text-foreground absolute top-1 right-0.5 min-w-4 rounded-full px-1 text-[9px] leading-4 tabular-nums">
+        <span className="bg-muted text-foreground ring-background absolute top-1 right-0.5 z-10 min-w-4 rounded-full px-1 text-[9px] leading-4 tabular-nums ring-2">
           {badge > 999 ? "999+" : badge}
         </span>
       )}
