@@ -18,6 +18,7 @@ export interface DraftChoices {
   aspectRatio: AspectRatioId;
   dropBlurry: boolean;
   dropDuplicates: boolean;
+  pace?: DraftPace;
   themeId: string;
   titles: DraftTitles;
 }
@@ -32,6 +33,11 @@ export interface DraftInput {
   settings: ProjectSettings;
   theme: Theme;
   timeZone?: string;
+}
+
+export interface DraftPace {
+  beatsPerSlide?: number;
+  slideDuration: number; // in frames at 30fps
 }
 
 export interface DraftPhotos {
@@ -92,6 +98,20 @@ export function chooseDraftPhotos(
   };
 }
 
+export function pacedTheme(theme: Theme, pace?: DraftPace): Theme {
+  if (!pace) return theme;
+  return {
+    ...theme,
+    beatsPerSlide:
+      theme.beatsPerSlide && (pace.beatsPerSlide ?? theme.beatsPerSlide),
+    slideDuration: pace.slideDuration,
+    transitionDuration: Math.min(
+      theme.transitionDuration,
+      Math.floor(pace.slideDuration / 2)
+    ),
+  };
+}
+
 // The photos go in capture order, grouped into collages, with titles, and
 // then take on the theme, which also fits the slides to the music beats.
 export function planDraft(input: DraftInput): DraftResult {
@@ -121,7 +141,7 @@ export function planDraft(input: DraftInput): DraftResult {
       settings,
       slides,
     },
-    input.theme
+    pacedTheme(input.theme, choices.pace)
   );
 }
 

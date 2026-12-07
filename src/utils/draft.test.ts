@@ -118,6 +118,36 @@ describe("planDraft", () => {
     expect(slides.every((slide) => slide.duration % 15 === 0)).toBe(true);
   });
 
+  it("uses the chosen slide length in place of the theme's", () => {
+    const { slides } = planDraft(input({ pace: { slideDuration: 45 } }));
+    const photoSlides = slides.filter((slide) => !slide.caption);
+    expect(photoSlides.every((slide) => slide.duration === 45)).toBe(true);
+  });
+
+  it("keeps a fade to at most half of a short slide", () => {
+    const { slides } = planDraft(
+      input({ pace: { slideDuration: 30 }, themeId: "calm" })
+    );
+    expect(slides.every((slide) => slide.transition.duration === 15)).toBe(
+      true
+    );
+  });
+
+  it("uses the chosen number of beats per slide", () => {
+    const track = makeAudioTrack("m", 60, {
+      beats: Array.from({ length: 100 }, (_, i) => i * 0.5),
+    });
+    const { slides } = planDraft({
+      ...input({
+        pace: { beatsPerSlide: 1, slideDuration: 45 },
+        themeId: "energetic",
+      }),
+      audioTracks: [track],
+    });
+    const photoSlides = slides.filter((slide) => !slide.caption);
+    expect(photoSlides.every((slide) => slide.duration === 15)).toBe(true);
+  });
+
   it("names places under the day titles when asked", () => {
     const placed = photos.map((p) => ({
       ...p,

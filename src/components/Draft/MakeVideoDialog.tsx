@@ -22,12 +22,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
 import { ASPECT_OPTIONS } from "@/data/aspectRatios";
 import { frameAspect } from "@/data/layouts";
-import { THEMES } from "@/data/themes";
+import { findTheme, type Theme, THEMES } from "@/data/themes";
 import { cn } from "@/lib/utils";
 import { useGalleryStore } from "@/store/useGalleryStore";
-import { chooseDraftPhotos, type DraftChoices } from "@/utils/draft";
+import { BASE_FPS } from "@/utils/clipTiming";
+import {
+  chooseDraftPhotos,
+  type DraftChoices,
+  type DraftPace,
+} from "@/utils/draft";
 
 import { makeVideo, type MakeVideoStep } from "./makeVideo";
 
@@ -35,6 +41,10 @@ interface MakeVideoDialogProps {
   onOpenChange: (open: boolean) => void;
   open: boolean;
 }
+
+const BEATS_PER_SLIDE = [1, 2, 4, 8];
+const MIN_SLIDE_SECONDS = 1;
+const MAX_SLIDE_SECONDS = 6;
 
 const STEP_LABELS: Record<MakeVideoStep, string> = {
   analyzing: "Looking at faces, dates and duplicates…",
@@ -48,13 +58,17 @@ export function MakeVideoDialog({ onOpenChange, open }: MakeVideoDialogProps) {
   const audioTracks = useGalleryStore((state) => state.audioTracks);
   const hasSlides = useGalleryStore((state) => state.slides.length > 0);
   const settings = useGalleryStore((state) => state.settings);
-  const [choices, setChoices] = useState<DraftChoices>(() => ({
-    aspectRatio: settings.aspectRatio,
-    dropBlurry: true,
-    dropDuplicates: true,
-    themeId: settings.themeId ?? "classic",
-    titles: "day",
-  }));
+  const [choices, setChoices] = useState<DraftChoices>(() => {
+    const themeId = settings.themeId ?? "classic";
+    return {
+      aspectRatio: settings.aspectRatio,
+      dropBlurry: true,
+      dropDuplicates: true,
+      pace: themePace(findTheme(themeId)),
+      themeId,
+      titles: "day",
+    };
+  });
   const [step, setStep] = useState<MakeVideoStep | null>(null);
   const [error, setError] = useState<null | string>(null);
 
@@ -107,7 +121,9 @@ export function MakeVideoDialog({ onOpenChange, open }: MakeVideoDialogProps) {
                       : "hover:bg-muted"
                   )}
                   key={theme.id}
-                  onClick={() => update({ themeId: theme.id })}
+                  onClick={() =>
+                    update({ pace: themePace(theme), themeId: theme.id })
+                  }
                   title={theme.description}
                   type="button"
                 >
@@ -145,6 +161,17 @@ export function MakeVideoDialog({ onOpenChange, open }: MakeVideoDialogProps) {
           </div>
 
           <MusicChoice trackNames={audioTracks.map((track) => track.name)} />
+
+          {choices.pace && (
+            <PaceChoice
+              countsBeats={
+                Boolean(findTheme(choices.themeId)?.beatsPerSlide) &&
+                audioTracks.length > 0
+              }
+              onChange={(pace) => update({ pace })}
+              pace={choices.pace}
+            />
+          )}
 
           <div className="space-y-2">
             <Label>Leave out</Label>
@@ -302,5 +329,72 @@ function MusicChoice({ trackNames }: { trackNames: string[] }) {
         type="file"
       />
     </div>
+  );
+}
+
+function PaceChoice({
+  countsBeats,
+  onChange,
+  pace,
+}: {
+  countsBeats: boolean;
+  onChange: (pace: DraftPace) => void;
+  pace: DraftPace;
+}) {
+  if (countsBeats && pace.beatsPerSlide) {
+    return (
+      <div className="space-y-2">
+        <Label>Beats per slide</Label>
+        <div className="flex gap-2">
+          {BEATS_PER_SLIDE.map((beats) => (
+            <Button
+              aria-pressed={pace.beatsPerSlide === beats}
+              className="flex-1"
+              key={beats}
+              onClick={() => onChange({ ...pace, beatsPerSlide: beats })}
+              size="sm"
+              type="button"
+              variant={pace.beatsPerSlide === beats ? "default" : "outline"}
+            >
+              {beats}
+            </Button>
+          ))}
+        </div>
+        <p className="text-muted-foreground text-xs">
+          Fewer beats make faster cuts.
+        </p>
+      </div>
+    );
+  }
+
+  const seconds = pace.slideDuration / BASE_FPS;
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <Label htmlFor="make-video-pace">Seconds per slide</Label>
+        <span className="text-muted-foreground text-xs tabular-nums">
+          {seconds.toFixed(1)} s
+        </span>
+      </div>
+      <Slider
+        id="make-video-pace"
+        max={MAX_SLIDE_SECONDS}
+        min={MIN_SLIDE_SECONDS}
+        onValueChange={([value]) =>
+          onChange({ ...pace, slideDuration: Math.round(value * BASE_FPS) })
+        }
+        step={0.5}
+        value={[seconds]}
+      />
+    </div>
+  );
+}
+
+function themePace(theme: Theme | undefined): DraftPace | undefined {
+  return (
+    theme && {
+      beatsPerSlide: theme.beatsPerSlide,
+      slideDuration: theme.slideDuration,
+    }
   );
 }
