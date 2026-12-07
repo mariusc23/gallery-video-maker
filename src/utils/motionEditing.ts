@@ -24,8 +24,8 @@ const ZOOM_SCALE = 1.25;
 // Panning needs room on both axes, even where the cover crop fits exactly.
 const PAN_SCALE = 1.15;
 
-// Variants alternate over every filled slot in timeline order, so that
-// neighbouring photos move in opposite directions.
+// Variants alternate from slide to slide. All photos of a slide move the same
+// way, so that a collage moves as one.
 export function applyMotionToSlides(
   slides: Slide[],
   photos: Record<string, Photo>,
@@ -34,22 +34,28 @@ export function applyMotionToSlides(
   look: SlotLook = PLAIN_SLOTS
 ): Slide[] {
   let variant = 0;
-  return slides.map((slide) => ({
-    ...slide,
-    slotCrops: slide.photoIds.map((photoId, index) => {
-      const crop = getSlotCropConfig(slide.slotCrops, index);
-      const photo = photos[photoId];
-      if (!photo) return crop;
-      const motion = createSlotMotion(
-        preset,
-        crop,
-        photo,
-        variant++,
-        slideSlotAspect(slide, index, frameAspect, look)
-      );
-      return { ...crop, motion };
-    }),
-  }));
+  return slides.map((slide) => {
+    const slideVariant = slide.photoIds.some((photoId) => photos[photoId])
+      ? variant++
+      : variant;
+    return {
+      ...slide,
+      slotCrops: slide.photoIds.map((photoId, index) => {
+        const crop = getSlotCropConfig(slide.slotCrops, index);
+        const photo = photos[photoId];
+        if (!photo) return crop;
+        const motion = createSlotMotion(
+          preset,
+          crop,
+          photo,
+          slideVariant,
+          slideSlotAspect(slide, index, frameAspect, look),
+          slideSlotShare(slide, index)
+        );
+        return { ...crop, motion };
+      }),
+    };
+  });
 }
 
 export function directedMotion(
@@ -69,7 +75,7 @@ export function directedMotion(
   });
   switch (direction) {
     case "faces":
-      return faceMotion(crop, photo, slotAspect, 0);
+      return faceMotion(crop, photo, slotAspect);
     case "panDown":
       return pan({ x: crop.offsetX, y: -1 }, { x: crop.offsetX, y: 1 });
     case "panLeft":
@@ -94,4 +100,14 @@ export function slideSlotAspect(
   const slot = COLLAGE_LAYOUTS.find((layout) => layout.id === slide.layoutId)
     ?.slots[slotIndex];
   return slot ? slotAspectRatio(slot, frameAspect, look) : frameAspect;
+}
+
+// The share of the frame area that the slot covers.
+export function slideSlotShare(
+  slide: Pick<Slide, "layoutId">,
+  slotIndex: number
+): number {
+  const slot = COLLAGE_LAYOUTS.find((layout) => layout.id === slide.layoutId)
+    ?.slots[slotIndex];
+  return slot ? (slot.width * slot.height) / (100 * 100) : 1;
 }

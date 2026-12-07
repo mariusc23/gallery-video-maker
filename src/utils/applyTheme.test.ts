@@ -100,13 +100,16 @@ describe("applyTheme", () => {
     expect(slides[0].transition.type).toBe("fade");
   });
 
-  it("adds motion to photo slots with alternating direction", () => {
+  it("moves all photos of a slide one way and alternates between slides", () => {
     const { slides } = applyTheme(input(), theme("calm"));
     const motions = slides.flatMap((s) => s.slotCrops!.map((c) => c.motion));
     expect(motions.every(Boolean)).toBe(true);
-    expect(motions[0]!.start.scale).toBe(1);
-    expect(motions[1]!.start.scale).toBeGreaterThan(1);
-    expect(motions[2]!.start.scale).toBe(1);
+    expect(motions.map((motion) => motion!.start.scale === 1)).toEqual([
+      true,
+      false,
+      false,
+      true,
+    ]);
   });
 
   it("removes motion when the theme has none", () => {

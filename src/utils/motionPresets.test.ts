@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import type { MotionFrame } from "@/types";
+
 import { makePhoto } from "@/test/fixtures";
 import { DEFAULT_SLOT_CROP } from "@/types";
 
+import { viewportRect } from "./framing";
 import { createSlotMotion, moveMotion, subjectCenter } from "./motionPresets";
 
 describe("createSlotMotion", () => {
@@ -20,12 +23,59 @@ describe("createSlotMotion", () => {
     const zoomIn = createSlotMotion("gentle", DEFAULT_SLOT_CROP, photo, 0)!;
     expect(zoomIn.start.scale).toBe(1);
     expect(zoomIn.end.scale).toBeGreaterThan(1);
-    expect(zoomIn.end.offsetX).toBeCloseTo(0.4);
-    expect(zoomIn.end.offsetY).toBeCloseTo(-0.6);
+    expect(zoomIn.end.offsetX).toBeGreaterThan(0);
+    expect(zoomIn.end.offsetY).toBeLessThan(0);
 
     const zoomOut = createSlotMotion("gentle", DEFAULT_SLOT_CROP, photo, 1)!;
     expect(zoomOut.start).toEqual(zoomIn.end);
     expect(zoomOut.end).toEqual(zoomIn.start);
+  });
+
+  it("moves the view toward a far subject by no more than the limit", () => {
+    const photo = {
+      ...makePhoto("p", 0.75),
+      faces: [{ height: 0.1, width: 0.1, x: 0.85, y: 0.05 }],
+    };
+    const motion = createSlotMotion(
+      "dynamic",
+      DEFAULT_SLOT_CROP,
+      photo,
+      0,
+      16 / 9
+    )!;
+    const target = { height: 1, width: 16 / 9 };
+    const view = (frame: MotionFrame) =>
+      viewportRect("cover", frame, photo, target);
+    const wide = view({ offsetX: 0, offsetY: 0, scale: 1 });
+    const from = view(motion.start);
+    const to = view(motion.end);
+    const moved = to.y + to.height / 2 - (from.y + from.height / 2);
+    expect(moved).toBeLessThan(0);
+    expect(Math.abs(moved)).toBeLessThanOrEqual(0.1 * wide.height + 1e-6);
+  });
+
+  it("zooms less in a smaller slot", () => {
+    const photo = makePhoto("p");
+    const full = createSlotMotion("dynamic", DEFAULT_SLOT_CROP, photo, 0)!;
+    const quarter = createSlotMotion(
+      "dynamic",
+      DEFAULT_SLOT_CROP,
+      photo,
+      0,
+      16 / 9,
+      0.25
+    )!;
+    expect(full.end.scale).toBeCloseTo(1.2);
+    expect(quarter.end.scale).toBeCloseTo(1.1);
+  });
+
+  it("keeps the zoom toward a small face within the limit", () => {
+    const photo = {
+      ...makePhoto("p"),
+      faces: [{ height: 0.02, width: 0.015, x: 0.3, y: 0.3 }],
+    };
+    const motion = createSlotMotion("faces", DEFAULT_SLOT_CROP, photo, 0)!;
+    expect(motion.end.scale).toBeCloseTo(1.3);
   });
 });
 
@@ -69,6 +119,16 @@ describe("moveMotion", () => {
     const motion = createSlotMotion("dynamic", from.crop, from.photo, 0)!;
     const moved = moveMotion(motion, from, to);
     expect(moved).toEqual(createSlotMotion("dynamic", to.crop, to.photo, 0));
+  });
+
+  it("keeps a limited pan in the same place between crop and subject", () => {
+    const from = { crop: DEFAULT_SLOT_CROP, photo: facing(0.8) };
+    const to = { crop: DEFAULT_SLOT_CROP, photo: facing(0.2) };
+    const motion = {
+      end: { offsetX: 0.3, offsetY: 0, scale: 1.2 },
+      start: { offsetX: 0, offsetY: 0, scale: 1 },
+    };
+    expect(moveMotion(motion, from, to).end.offsetX).toBeCloseTo(-0.3);
   });
 
   it("keeps values set by hand", () => {

@@ -53,20 +53,10 @@ describe("faceMotion", () => {
       { height: 0.15, width: 0.1, x: 0.7, y: 0.3 },
       { height: 0.15, width: 0.1, x: 0.1, y: 0.35 },
     ]);
-    const motion = faceMotion(DEFAULT_SLOT_CROP, photo, LANDSCAPE, 0);
+    const motion = faceMotion(DEFAULT_SLOT_CROP, photo, LANDSCAPE);
     expect(motion.start.offsetX).toBeLessThan(motion.end.offsetX);
     expect(motion.start.scale).toBe(motion.end.scale);
     expect(motion.start.scale).toBeGreaterThan(1);
-  });
-
-  it("pans the other way for odd variants", () => {
-    const photo = withFaces([
-      { height: 0.15, width: 0.1, x: 0.1, y: 0.3 },
-      { height: 0.15, width: 0.1, x: 0.7, y: 0.3 },
-    ]);
-    const even = faceMotion(DEFAULT_SLOT_CROP, photo, LANDSCAPE, 0);
-    const odd = faceMotion(DEFAULT_SLOT_CROP, photo, LANDSCAPE, 1);
-    expect(odd).toEqual({ end: even.start, start: even.end });
   });
 
   it("pans along the axis where the faces spread most", () => {
@@ -77,7 +67,7 @@ describe("faceMotion", () => {
       ],
       0.75
     );
-    const motion = faceMotion(DEFAULT_SLOT_CROP, photo, LANDSCAPE, 0);
+    const motion = faceMotion(DEFAULT_SLOT_CROP, photo, LANDSCAPE);
     expect(motion.end.offsetY - motion.start.offsetY).toBeGreaterThan(0.5);
   });
 
@@ -87,7 +77,7 @@ describe("faceMotion", () => {
       { height: 0.2, width: 0.12, x: 0.5, y: 0.3 },
     ];
     const photo = withFaces(faces);
-    const motion = faceMotion(DEFAULT_SLOT_CROP, photo, LANDSCAPE, 0);
+    const motion = faceMotion(DEFAULT_SLOT_CROP, photo, LANDSCAPE);
     expect(motion.start.scale).toBe(1);
     expect(motion.end.scale).toBeGreaterThan(1);
     const place = placeInView(photo, motion.end)({ x: 0.51, y: 0.4 });
@@ -97,7 +87,7 @@ describe("faceMotion", () => {
 
   it("frames one face so that it stays in view, within the zoom limit", () => {
     const photo = withFaces([{ height: 0.02, width: 0.015, x: 0.3, y: 0.3 }]);
-    const motion = faceMotion(DEFAULT_SLOT_CROP, photo, LANDSCAPE, 0);
+    const motion = faceMotion(DEFAULT_SLOT_CROP, photo, LANDSCAPE);
     expect(motion.end.scale).toBeLessThanOrEqual(1.8);
     const place = placeInView(photo, motion.end)({ x: 0.3075, y: 0.31 });
     expect(place.x).toBeGreaterThan(0.1);
@@ -106,7 +96,7 @@ describe("faceMotion", () => {
 
   it("zooms in from the crop when the photo has no faces", () => {
     const crop = { ...DEFAULT_SLOT_CROP, offsetX: 0.3 };
-    const motion = faceMotion(crop, makePhoto("p"), LANDSCAPE, 0);
+    const motion = faceMotion(crop, makePhoto("p"), LANDSCAPE);
     expect(motion.start).toEqual({ offsetX: 0.3, offsetY: 0, scale: 1 });
     expect(motion.end.scale).toBeGreaterThan(1);
   });

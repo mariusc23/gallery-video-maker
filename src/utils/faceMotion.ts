@@ -29,13 +29,11 @@ interface Point {
 }
 
 // Pans from one face to the face farthest from it when the faces are apart,
-// and otherwise pushes in on the faces. Odd variants run backwards, so that
-// neighbouring photos move in opposite directions.
+// and otherwise pushes in on the faces.
 export function faceMotion(
   crop: SlotCropConfig,
   photo: Photo | undefined,
-  slotAspect: number,
-  variant: number
+  slotAspect: number
 ): SlotMotion {
   const wide: MotionFrame = {
     offsetX: crop.offsetX,
@@ -44,25 +42,22 @@ export function faceMotion(
   };
   const faces = photo?.faces ?? [];
   const fit = crop.objectFit;
-  const forward = variant % 2 === 0;
-  const ordered = (motion: SlotMotion): SlotMotion =>
-    forward ? motion : { end: motion.start, start: motion.end };
 
   if (!photo || faces.length === 0) {
     const center = photo?.faceCenter;
     const close = center
       ? framingAround(photo, slotAspect, center, NO_FACE_SCALE, fit)
       : { ...wide, scale: NO_FACE_SCALE };
-    return ordered({ end: close, start: wide });
+    return { end: close, start: wide };
   }
 
   const pan = panBetweenFaces(photo, faces, slotAspect, fit);
-  if (pan) return ordered(pan);
+  if (pan) return pan;
 
   const group = boundingBox(faces);
   const scale = scaleToFit(photo, slotAspect, group, GROUP_SHARE, fit);
   const close = framingAround(photo, slotAspect, centerOf(group), scale, fit);
-  return ordered({ end: close, start: wide });
+  return { end: close, start: wide };
 }
 
 // The offset that centers the point in a viewport of the given scale, as far

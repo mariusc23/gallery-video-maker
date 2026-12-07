@@ -46,7 +46,7 @@ describe("directedMotion", () => {
 });
 
 describe("applyMotionToSlides", () => {
-  it("alternates the direction across all filled slots in order", () => {
+  it("moves the photos of a slide one way and alternates between slides", () => {
     const photos = { a: makePhoto("a"), b: makePhoto("b"), c: makePhoto("c") };
     const slides = applyMotionToSlides(
       [
@@ -63,8 +63,8 @@ describe("applyMotionToSlides", () => {
       ])
     );
     expect(scales[0][1]).toBeGreaterThan(scales[0][0]);
-    expect(scales[1][1]).toBeLessThan(scales[1][0]);
-    expect(scales[2][1]).toBeGreaterThan(scales[2][0]);
+    expect(scales[1][1]).toBeGreaterThan(scales[1][0]);
+    expect(scales[2][1]).toBeLessThan(scales[2][0]);
   });
 
   it("removes motion with the none preset and skips empty slots", () => {

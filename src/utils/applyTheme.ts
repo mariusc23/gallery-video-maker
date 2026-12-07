@@ -12,7 +12,7 @@ import { frameAspect } from "@/data/layouts";
 import { DEFAULT_SLOT_CROP } from "@/types";
 
 import { clipSlideDuration, isVideo } from "./clipTiming";
-import { slideSlotAspect } from "./motionEditing";
+import { slideSlotAspect, slideSlotShare } from "./motionEditing";
 import { createSlotMotion } from "./motionPresets";
 
 export interface ThemeInput {
@@ -44,6 +44,11 @@ export function applyTheme(
     if (!targets.has(slide.id)) return slide;
     const type =
       theme.transitionTypes[slideIndex++ % theme.transitionTypes.length];
+    const slideVariant = slide.photoIds.some(
+      (photoId) => photos[photoId] && !isVideo(photos[photoId])
+    )
+      ? variant++
+      : variant;
     const slotCrops = slide.photoIds.map((photoId, slot): SlotCropConfig => {
       const crop = slide.slotCrops?.[slot] ?? { ...DEFAULT_SLOT_CROP };
       const photo = photos[photoId];
@@ -53,8 +58,9 @@ export function applyTheme(
         theme.motion,
         rest,
         photo,
-        variant++,
-        slideSlotAspect(slide, slot, aspect, settings)
+        slideVariant,
+        slideSlotAspect(slide, slot, aspect, settings),
+        slideSlotShare(slide, slot)
       );
       return motion ? { ...rest, motion } : rest;
     });
