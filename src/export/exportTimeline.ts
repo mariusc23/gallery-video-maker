@@ -68,3 +68,32 @@ export function slideFrameLayout(slides: Slide[], fps: number): SlideFrames[] {
     return entry;
   });
 }
+
+export function slideIndexAtFrame(
+  layout: SlideFrames[],
+  frame: number
+): number {
+  let low = 0;
+  let high = layout.length - 1;
+  while (low < high) {
+    const middle = (low + high + 1) >> 1;
+    if (layout[middle].startFrame <= frame) {
+      low = middle;
+    } else {
+      high = middle - 1;
+    }
+  }
+  return Math.max(0, low);
+}
+
+export function slideRangeInFrames(
+  layout: SlideFrames[],
+  from: number,
+  to: number
+): { end: number; start: number } {
+  if (layout.length === 0) return { end: 0, start: 0 };
+  return {
+    end: slideIndexAtFrame(layout, to) + 1,
+    start: slideIndexAtFrame(layout, from),
+  };
+}

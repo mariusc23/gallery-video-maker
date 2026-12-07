@@ -20,7 +20,7 @@ import {
 } from "@/components/Preview/playerBridge";
 import { Button } from "@/components/ui/button";
 import { frameAspect } from "@/data/layouts";
-import { slideFrameLayout } from "@/export/exportTimeline";
+import { slideFrameLayout, slideRangeInFrames } from "@/export/exportTimeline";
 import { cn } from "@/lib/utils";
 import { beginPointerGesture } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
@@ -50,6 +50,7 @@ const SLIDE_LANE_HEIGHT = 68;
 const MUSIC_LANE_HEIGHT = 40;
 const BEAT_SNAP_TOLERANCE = 1;
 const ZOOM_STEP = 1.5;
+const VIEW_CHUNK = 512;
 
 export function Timeline() {
   const slides = useGalleryStore((state) => state.slides);
@@ -62,6 +63,8 @@ export function Timeline() {
   const insertTitleSlide = useGalleryStore((state) => state.insertTitleSlide);
 
   const [pixelsPerSecond, setPixelsPerSecond] = useState(40);
+  const [view, setView] = useState({ left: 0, width: 0 });
+  const [dragSourceId, setDragSourceId] = useState<null | string>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
@@ -95,6 +98,49 @@ export function Timeline() {
     slides,
   });
   const { startSlideDrag } = laneDrop;
+
+  const syncView = useCallback(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const left = Math.floor(scroller.scrollLeft / VIEW_CHUNK) * VIEW_CHUNK;
+    const width = Math.ceil(scroller.clientWidth / VIEW_CHUNK) * VIEW_CHUNK;
+    setView((current) =>
+      current.left === left && current.width === width
+        ? current
+        : { left, width }
+    );
+  }, []);
+
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const observer = new ResizeObserver(syncView);
+    observer.observe(scroller);
+    scroller.addEventListener("scroll", syncView, { passive: true });
+    return () => {
+      observer.disconnect();
+      scroller.removeEventListener("scroll", syncView);
+    };
+  }, [syncView]);
+
+  const shownLeft = view.left - VIEW_CHUNK;
+  const shownRight = view.left + view.width + 2 * VIEW_CHUNK;
+  const shownRange = slideRangeInFrames(
+    layout,
+    xToFrame(shownLeft - INSET, pixelsPerSecond),
+    xToFrame(shownRight - INSET, pixelsPerSecond)
+  );
+  const shownIndexes = rangeIndexes(shownRange.start, shownRange.end);
+  const dragSourceIndex =
+    laneDrop.isDraggingSlides && dragSourceId
+      ? slides.findIndex((slide) => slide.id === dragSourceId)
+      : -1;
+  if (
+    dragSourceIndex !== -1 &&
+    (dragSourceIndex < shownRange.start || dragSourceIndex >= shownRange.end)
+  ) {
+    shownIndexes.push(dragSourceIndex);
+  }
 
   const placePlayhead = useCallback((frame: number) => {
     const playhead = playheadRef.current;
@@ -131,8 +177,9 @@ export function Timeline() {
       scroller.scrollLeft = pendingScrollRef.current;
       pendingScrollRef.current = null;
     }
+    syncView();
     placePlayhead(currentPlayerFrame());
-  }, [pixelsPerSecond, isEmpty, placePlayhead]);
+  }, [pixelsPerSecond, isEmpty, placePlayhead, syncView]);
 
   const zoomTo = useCallback((next: number, anchorX?: number) => {
     const scroller = scrollRef.current;
@@ -243,6 +290,7 @@ export function Timeline() {
       const state = useGalleryStore.getState();
       if (!state.selectedSlideIds.has(slideId))
         state.selectSlide(slideId, false);
+      setDragSourceId(slideId);
       startSlideDrag(event);
     },
     [startSlideDrag]
@@ -407,6 +455,8 @@ export function Timeline() {
               height={RULER_HEIGHT}
               inset={INSET}
               pixelsPerSecond={pixelsPerSecond}
+              shownLeft={shownLeft}
+              shownRight={shownRight}
               totalSeconds={contentSeconds}
             />
             <div
@@ -428,33 +478,39 @@ export function Timeline() {
                   and click Create slides.
                 </div>
               )}
-              {slides.map((slide, index) => (
-                <SlideBlock
-                  aspect={aspect}
-                  backgroundColor={settings.backgroundColor}
-                  captionColor={settings.captionStyle.color}
-                  height={SLIDE_LANE_HEIGHT}
-                  index={index}
-                  isClip={clipSlideDuration(slide, photos) !== null}
-                  isCurrent={slide.id === currentSlideId}
-                  isDragging={
-                    laneDrop.isDraggingSlides && selectedSlideIds.has(slide.id)
-                  }
-                  isSelected={selectedSlideIds.has(slide.id)}
-                  key={slide.id}
-                  left={
-                    INSET + frameToX(layout[index].startFrame, pixelsPerSecond)
-                  }
-                  onDragEnd={laneDrop.endSlideDrag}
-                  onDragStart={handleDragStart}
-                  onResizeStart={handleResizeStart}
-                  onSelect={handleSelect}
-                  photos={photos}
-                  pixelsPerSecond={pixelsPerSecond}
-                  slide={slide}
-                  transitionFrames={layout[index].transitionFrames}
-                />
-              ))}
+              {shownIndexes.map((index) => {
+                const slide = slides[index];
+                return (
+                  <SlideBlock
+                    aspect={aspect}
+                    backgroundColor={settings.backgroundColor}
+                    captionColor={settings.captionStyle.color}
+                    height={SLIDE_LANE_HEIGHT}
+                    index={index}
+                    isClip={clipSlideDuration(slide, photos) !== null}
+                    isCurrent={slide.id === currentSlideId}
+                    isDragging={
+                      laneDrop.isDraggingSlides &&
+                      selectedSlideIds.has(slide.id)
+                    }
+                    isSelected={selectedSlideIds.has(slide.id)}
+                    key={slide.id}
+                    left={
+                      INSET +
+                      frameToX(layout[index].startFrame, pixelsPerSecond)
+                    }
+                    onDragEnd={laneDrop.endSlideDrag}
+                    onDragStart={handleDragStart}
+                    onResizeStart={handleResizeStart}
+                    onSelect={handleSelect}
+                    photos={photos}
+                    pixelsPerSecond={pixelsPerSecond}
+                    slide={slide}
+                    slideCount={slides.length}
+                    transitionFrames={layout[index].transitionFrames}
+                  />
+                );
+              })}
               {markerX !== null && (
                 <div
                   aria-hidden
@@ -475,7 +531,7 @@ export function Timeline() {
             <div
               aria-hidden
               className={cn(
-                "bg-playhead pointer-events-none absolute top-0 bottom-0 left-0 z-20 w-px",
+                "bg-playhead pointer-events-none absolute top-0 bottom-0 left-0 z-20 w-px will-change-transform",
                 slides.length === 0 && "hidden"
               )}
               ref={playheadRef}
@@ -509,6 +565,10 @@ function LaneHeader({
       <Icon aria-label={label} className="size-3.5" />
     </div>
   );
+}
+
+function rangeIndexes(start: number, end: number): number[] {
+  return Array.from({ length: end - start }, (_, offset) => start + offset);
 }
 
 function timelineX(content: HTMLElement | null, clientX: number): number {

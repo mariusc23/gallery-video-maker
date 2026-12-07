@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { makePhoto, makeSlide, makeVideo } from "@/test/fixtures";
 
-import { collectAudioSegments, slideFrameLayout } from "./exportTimeline";
+import {
+  collectAudioSegments,
+  slideFrameLayout,
+  slideIndexAtFrame,
+  slideRangeInFrames,
+} from "./exportTimeline";
 
 describe("slideFrameLayout", () => {
   it("places slides one after another and takes transitions from the tail", () => {
@@ -81,5 +86,45 @@ describe("collectAudioSegments", () => {
     expect(
       collectAudioSegments([muted, makeSlide("b", ["quiet"])], photos, 30)
     ).toEqual([]);
+  });
+});
+
+describe("slideIndexAtFrame", () => {
+  const slides = [
+    { ...makeSlide("a", ["p"]), duration: 30 },
+    { ...makeSlide("b", ["p"]), duration: 10 },
+    { ...makeSlide("c", ["p"]), duration: 60 },
+  ];
+  const layout = slideFrameLayout(slides, 30);
+
+  it("finds the slide that shows a frame", () => {
+    expect(slideIndexAtFrame(layout, 0)).toBe(0);
+    expect(slideIndexAtFrame(layout, 29)).toBe(0);
+    expect(slideIndexAtFrame(layout, 30)).toBe(1);
+    expect(slideIndexAtFrame(layout, 39)).toBe(1);
+    expect(slideIndexAtFrame(layout, 40)).toBe(2);
+  });
+
+  it("clamps frames outside the video to the first and last slide", () => {
+    expect(slideIndexAtFrame(layout, -5)).toBe(0);
+    expect(slideIndexAtFrame(layout, 500)).toBe(2);
+  });
+});
+
+describe("slideRangeInFrames", () => {
+  const slides = ["a", "b", "c", "d"].map((id) => ({
+    ...makeSlide(id, ["p"]),
+    duration: 30,
+  }));
+  const layout = slideFrameLayout(slides, 30);
+
+  it("covers every slide that overlaps the frames", () => {
+    expect(slideRangeInFrames(layout, 0, 29)).toEqual({ end: 1, start: 0 });
+    expect(slideRangeInFrames(layout, 29, 30)).toEqual({ end: 2, start: 0 });
+    expect(slideRangeInFrames(layout, 45, 100)).toEqual({ end: 4, start: 1 });
+  });
+
+  it("is empty when there are no slides", () => {
+    expect(slideRangeInFrames([], 0, 100)).toEqual({ end: 0, start: 0 });
   });
 });

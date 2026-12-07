@@ -28,6 +28,7 @@ export interface SlideBlockProps {
   photos: Record<string, Photo>;
   pixelsPerSecond: number;
   slide: Slide;
+  slideCount: number;
   transitionFrames: number;
 }
 
@@ -53,6 +54,7 @@ export const SlideBlock = memo(function SlideBlock({
   photos,
   pixelsPerSecond,
   slide,
+  slideCount,
   transitionFrames,
 }: SlideBlockProps) {
   const width = Math.max(2, frameToX(slide.duration, pixelsPerSecond) - 2);
@@ -66,7 +68,9 @@ export const SlideBlock = memo(function SlideBlock({
     <div
       aria-current={isCurrent || undefined}
       aria-label={`Slide ${index + 1}, ${seconds} seconds`}
+      aria-posinset={index + 1}
       aria-selected={isSelected}
+      aria-setsize={slideCount}
       className={cn(
         "bg-muted absolute top-1.5 cursor-grab overflow-hidden rounded-md text-[10px] ring-1 ring-black/10 transition-[opacity,box-shadow] select-none ring-inset active:cursor-grabbing dark:ring-white/10",
         isSelected && "ring-primary/70 ring-2",

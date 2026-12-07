@@ -6,15 +6,24 @@ export const TrackRuler = memo(function TrackRuler({
   height,
   inset,
   pixelsPerSecond,
+  shownLeft,
+  shownRight,
   totalSeconds,
 }: {
   height: number;
   inset: number;
   pixelsPerSecond: number;
+  shownLeft: number;
+  shownRight: number;
   totalSeconds: number;
 }) {
   const { labelStep, tickStep } = rulerTicks(pixelsPerSecond);
-  const labelCount = Math.floor(totalSeconds / labelStep) + 1;
+  const labelWidth = labelStep * pixelsPerSecond;
+  const firstLabel = Math.max(0, Math.floor((shownLeft - inset) / labelWidth));
+  const lastLabel = Math.min(
+    Math.floor(totalSeconds / labelStep),
+    Math.ceil((shownRight - inset) / labelWidth)
+  );
 
   return (
     <div
@@ -28,8 +37,8 @@ export const TrackRuler = memo(function TrackRuler({
         height,
       }}
     >
-      {Array.from({ length: labelCount }, (_, i) => {
-        const seconds = i * labelStep;
+      {Array.from({ length: lastLabel - firstLabel + 1 }, (_, offset) => {
+        const seconds = (firstLabel + offset) * labelStep;
         return (
           <span
             className="absolute bottom-0 border-l border-current pb-1 pl-1 leading-none"
