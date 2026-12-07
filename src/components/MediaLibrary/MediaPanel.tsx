@@ -5,6 +5,7 @@ import type { AspectRatioId } from "@/types";
 
 import { MEDIA_DRAG_TYPE } from "@/app/dragTypes";
 import { importFiles, MEDIA_FILE_ACCEPT } from "@/app/importFiles";
+import { isTextEntry } from "@/app/keys";
 import { focusFirstSlideFrom } from "@/app/slideNavigation";
 import { useFilePicker } from "@/app/useFilePicker";
 import { setMediaSelection, useWorkspace } from "@/app/workspace";
@@ -22,6 +23,7 @@ import {
 import { layoutsForAspect } from "@/data/layouts";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
+import { MediaGrid } from "./MediaGrid";
 import { MediaItem } from "./MediaItem";
 import { MediaLibraryTools } from "./MediaLibraryTools";
 
@@ -97,87 +99,123 @@ export function MediaPanel() {
     : 0;
 
   return (
-    <Panel
-      actions={
-        <Button onClick={picker.open} size="sm" variant="outline">
-          <Plus />
-          Add
-        </Button>
-      }
-      footer={
-        photoList.length > 0 &&
-        (selection.size > 0 ? (
-          <SelectionActions />
-        ) : (
-          <div className="flex items-center justify-between gap-2">
-            <Hint>Select media to make slides, or drag it onto a slide.</Hint>
-            <Button
-              className="shrink-0"
-              onClick={() => setMediaSelection(Object.keys(photos))}
-              size="sm"
-              variant="ghost"
-            >
-              Select all
-            </Button>
-          </div>
-        ))
-      }
-      subtitle={
-        photoList.length > 0 &&
-        `${photoList.length} ${photoList.length === 1 ? "item" : "items"}${
-          selection.size > 0 ? ` · ${selection.size} selected` : ""
-        }`
-      }
-      title="Media"
+    <div
+      className="h-full outline-none"
+      onKeyDown={handleMediaKeys}
+      tabIndex={-1}
     >
-      {picker.input}
-      <ImportFailures />
+      <Panel
+        actions={
+          <Button onClick={picker.open} size="sm" variant="outline">
+            <Plus />
+            Add
+          </Button>
+        }
+        footer={
+          photoList.length > 0 &&
+          (selection.size > 0 ? (
+            <SelectionActions />
+          ) : (
+            <div className="flex items-center justify-between gap-2">
+              <Hint>Select media to make slides, or drag it onto a slide.</Hint>
+              <Button
+                className="shrink-0"
+                onClick={() => setMediaSelection(Object.keys(photos))}
+                size="sm"
+                variant="ghost"
+              >
+                Select all
+              </Button>
+            </div>
+          ))
+        }
+        subtitle={
+          photoList.length > 0 &&
+          `${photoList.length} ${photoList.length === 1 ? "item" : "items"}${
+            selection.size > 0 ? ` · ${selection.size} selected` : ""
+          }`
+        }
+        title="Media"
+      >
+        {picker.input}
+        <ImportFailures />
 
-      {uploadProgress && (
-        <div className="space-y-2 px-4 pt-3">
-          <div className="text-muted-foreground flex items-center gap-2 text-xs">
-            <LoaderCircle className="size-3.5 animate-spin" />
-            Importing {uploadProgress.completed} of {uploadProgress.total}
+        {uploadProgress && (
+          <div className="space-y-2 px-4 pt-3">
+            <div className="text-muted-foreground flex items-center gap-2 text-xs">
+              <LoaderCircle className="size-3.5 animate-spin" />
+              Importing {uploadProgress.completed} of {uploadProgress.total}
+            </div>
+            <Progress className="h-1" value={progressPercent} />
           </div>
-          <Progress className="h-1" value={progressPercent} />
-        </div>
-      )}
+        )}
 
-      {photoList.length === 0 ? (
-        !uploadProgress && (
-          <div className="text-muted-foreground flex flex-col items-center gap-2 px-6 py-10 text-center">
-            <ImagePlus className="size-6" strokeWidth={1.5} />
-            <p className="text-foreground text-sm font-medium">No media yet</p>
-            <p className="text-xs">
-              Click Add, or drop photos and videos anywhere in the window.
-            </p>
-          </div>
-        )
-      ) : (
-        <>
-          <div className="px-3 pt-3">
-            <MediaLibraryTools
-              onArranged={() => setMediaSelection([])}
-              photoIds={photoList.map((photo) => photo.id)}
-              selectedPhotoIds={selection}
-            />
-          </div>
-          <div className="grid grid-cols-3 gap-1.5 p-3">
-            {photoList.map((photo) => (
-              <MediaItem
-                isSelected={selection.has(photo.id)}
-                isUsed={usedIds.has(photo.id)}
-                key={photo.id}
-                onDragStart={handleDragStart}
-                onToggle={handleToggle}
-                photo={photo}
+        {photoList.length === 0 ? (
+          !uploadProgress && (
+            <div className="text-muted-foreground flex flex-col items-center gap-2 px-6 py-10 text-center">
+              <ImagePlus className="size-6" strokeWidth={1.5} />
+              <p className="text-foreground text-sm font-medium">
+                No media yet
+              </p>
+              <p className="text-xs">
+                Click Add, or drop photos and videos anywhere in the window.
+              </p>
+            </div>
+          )
+        ) : (
+          <>
+            <div className="px-3 pt-3">
+              <MediaLibraryTools
+                onArranged={() => setMediaSelection([])}
+                photoIds={photoList.map((photo) => photo.id)}
+                selectedPhotoIds={selection}
               />
-            ))}
-          </div>
-        </>
-      )}
-    </Panel>
+            </div>
+            <MediaGrid
+              items={photoList}
+              renderItem={(photo) => (
+                <MediaItem
+                  isSelected={selection.has(photo.id)}
+                  isUsed={usedIds.has(photo.id)}
+                  key={photo.id}
+                  onDragStart={handleDragStart}
+                  onToggle={handleToggle}
+                  photo={photo}
+                />
+              )}
+            />
+          </>
+        )}
+      </Panel>
+    </div>
   );
+}
+
+// Inside the media panel, Cmd/Ctrl+A and Esc act on the media and not on
+// the slides. The window shortcuts skip events that are already handled.
+// Events from menus that the panel opens in a portal also come here, so
+// the target must be in the panel itself.
+function handleMediaKeys(event: React.KeyboardEvent) {
+  if (
+    !event.currentTarget.contains(event.target as Node) ||
+    isTextEntry(event.target)
+  ) {
+    return;
+  }
+  if (event.key === "Escape") {
+    if (useWorkspace.getState().mediaSelection.size === 0) return;
+    event.preventDefault();
+    setMediaSelection([]);
+    return;
+  }
+  if (
+    (event.metaKey || event.ctrlKey) &&
+    !event.altKey &&
+    event.key.toLowerCase() === "a"
+  ) {
+    event.preventDefault();
+    setMediaSelection(Object.keys(useGalleryStore.getState().photos));
+  }
 }
 
 function SelectionActions() {
