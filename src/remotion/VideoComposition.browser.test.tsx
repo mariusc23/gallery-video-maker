@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";
 
 import { useGalleryStore } from "@/store/useGalleryStore";
-import { makeSlide } from "@/test/fixtures";
+import { makePhoto, makeSlide } from "@/test/fixtures";
 
 import { VideoComposition } from "./VideoComposition";
 
@@ -69,4 +69,49 @@ it("mounts only the slides near the current frame of a long video", async () => 
   await expect
     .poll(() => shownSlideColors(host))
     .toEqual([slideColor(1500), slideColor(1501)]);
+});
+
+it("shows a large photo from a copy sized for its slot", async () => {
+  const canvas = new OffscreenCanvas(2400, 1800);
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "#2563eb";
+  context.fillRect(0, 0, 2400, 1800);
+  const blob = await canvas.convertToBlob({ type: "image/jpeg" });
+  const photo = {
+    ...makePhoto("big", 2400 / 1800),
+    file: new File([blob], "big.jpg", { type: "image/jpeg" }),
+    height: 1800,
+    url: URL.createObjectURL(blob),
+    width: 2400,
+  };
+  useGalleryStore.setState({
+    photos: { big: photo },
+    slides: [makeSlide("s", ["big"])],
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  unmount = () => {
+    root.unmount();
+    host.remove();
+  };
+  root.render(
+    <Player
+      component={VideoComposition}
+      compositionHeight={180}
+      compositionWidth={320}
+      durationInFrames={90}
+      fps={30}
+    />
+  );
+
+  const shownImage = () => host.querySelector("img");
+  await expect
+    .poll(() => {
+      const image = shownImage();
+      return image?.src !== photo.url && image?.complete
+        ? image.naturalWidth
+        : null;
+    })
+    .toBe(384);
 });

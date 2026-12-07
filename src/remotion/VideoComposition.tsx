@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import {
   AbsoluteFill,
   Sequence,
@@ -12,16 +12,21 @@ import { useGalleryStore } from "@/store/useGalleryStore";
 import { BASE_FPS } from "@/utils/clipTiming";
 
 import { MusicTracks } from "./MusicTracks";
+import { prefetchSlideImages } from "./previewImages";
 import { SlideRenderer } from "./SlideRenderer";
+
+const PREFETCH_SECONDS = 5;
 
 export const VideoComposition: React.FC = () => {
   const slides = useGalleryStore((state) => state.slides);
+  const photos = useGalleryStore((state) => state.photos);
+  const settings = useGalleryStore((state) => state.settings);
   const audioTracks = useGalleryStore((state) => state.audioTracks);
   const pulse = useGalleryStore((state) => state.settings.beatPulse);
   const beats = useMemo(() => sortedTimelineBeats(audioTracks), [audioTracks]);
   const layout = useMemo(() => slideFrameLayout(slides, BASE_FPS), [slides]);
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { fps, height, width } = useVideoConfig();
   const scale = beatPulseScale(frame / fps, beats, pulse);
   const premountFrames = fps;
   const { end, start } = slideRangeInFrames(
@@ -29,6 +34,17 @@ export const VideoComposition: React.FC = () => {
     frame,
     frame + premountFrames
   );
+  const prefetch = slideRangeInFrames(
+    layout,
+    frame,
+    frame + PREFETCH_SECONDS * fps
+  );
+
+  useEffect(() => {
+    for (let index = prefetch.start; index < prefetch.end; index++) {
+      prefetchSlideImages(slides[index], photos, settings, { height, width });
+    }
+  }, [height, photos, prefetch.end, prefetch.start, settings, slides, width]);
 
   if (slides.length === 0) {
     return (

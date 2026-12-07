@@ -22,6 +22,7 @@ import {
 } from "@/utils/framing";
 import { slotBoxes } from "@/utils/slotBoxes";
 
+import { slotImageScale, usePreviewImageUrl } from "../previewImages";
 import { CaptionOverlay } from "./CaptionOverlay";
 import { SlotBackdrop } from "./SlotBackdrop";
 
@@ -112,7 +113,11 @@ export const CollageSlide: React.FC<CollageSlideProps> = ({ slide }) => {
             {isVideo(photo) ? (
               <ClipView crop={cropConfig} photo={photo} style={cropStyles} />
             ) : (
-              <Img src={photo.url} style={cropStyles} />
+              <SlotImage
+                photo={photo}
+                scale={slotImageScale(cropConfig, photo, rect)}
+                style={cropStyles}
+              />
             )}
           </div>
         );
@@ -121,6 +126,16 @@ export const CollageSlide: React.FC<CollageSlideProps> = ({ slide }) => {
     </AbsoluteFill>
   );
 };
+
+interface SlotImageProps {
+  photo: Photo;
+  scale: number;
+  style: React.CSSProperties;
+}
+
+const SlotImage: React.FC<SlotImageProps> = ({ photo, scale, style }) => (
+  <Img src={usePreviewImageUrl(photo, scale)} style={style} />
+);
 
 interface ClipViewProps {
   crop: SlotCropConfig;
