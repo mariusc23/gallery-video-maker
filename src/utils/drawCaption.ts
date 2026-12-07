@@ -1,6 +1,6 @@
 import type { CaptionStyle, ProjectSettings, Slide } from "@/types";
 
-import { isTitleSlide } from "@/data/layouts";
+import { captionEmphasis } from "@/data/layouts";
 import { DEFAULT_PROJECT_SETTINGS } from "@/types";
 
 import {
@@ -83,7 +83,7 @@ export function drawSlideCaption(
     style,
     frame,
     measure,
-    isTitleSlide(slide) ? "title" : "caption"
+    captionEmphasis(slide)
   );
   if (!layout) return;
   drawCaptionLayout(

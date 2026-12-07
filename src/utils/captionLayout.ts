@@ -1,6 +1,6 @@
-import type { CaptionStyle, SlideCaption } from "@/types";
+import type { CaptionEmphasis, CaptionStyle, SlideCaption } from "@/types";
 
-export type CaptionEmphasis = "caption" | "title";
+export type { CaptionEmphasis } from "@/types";
 
 export interface CaptionLayout {
   box: Rect;

@@ -20,7 +20,7 @@ import {
   segmentRanges,
   type TimeRange,
 } from "@/audio/musicEnvelope";
-import { isTitleSlide } from "@/data/layouts";
+import { captionEmphasis } from "@/data/layouts";
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SLOT_CROP } from "@/types";
 import {
   BASE_FPS,
@@ -203,7 +203,7 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
           slide.caption,
           captionStyle,
           { height, width },
-          isTitleSlide(slide) ? "title" : "caption",
+          captionEmphasis(slide),
           `ts${slideIndex + 1}`,
           input.measureText
         )
@@ -312,15 +312,17 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
       if (!photo) return [];
       const slotRect = boxes[index].rect;
       const crop = slide.slotCrops?.[index] ?? DEFAULT_SLOT_CROP;
-      const backdrop: Placement[] = needsBackdrop(look.backdrop, crop)
-        ? [
-            {
-              dest: slotRect,
-              media: mediaRegistry.getBackdrop(photo, slotRect),
-              type: "still",
-            },
-          ]
-        : [];
+      const backdrop: Placement[] =
+        slide.blurred || needsBackdrop(look.backdrop, crop)
+          ? [
+              {
+                dest: slotRect,
+                media: mediaRegistry.getBackdrop(photo, slotRect),
+                type: "still",
+              },
+            ]
+          : [];
+      if (slide.blurred) return backdrop;
       const placement = placeSlot(photo, slotRect, crop, slideIndex, index);
       return [...backdrop, ...(placement ? [placement] : [])];
     });

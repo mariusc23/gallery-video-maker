@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 
+import { TitlePlacement } from "@/components/Captions/TitlePlacement";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
+import { captionEmphasis } from "@/data/layouts";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import {
   arrangeByDate,
@@ -106,8 +108,13 @@ export function ArrangeByDateDialog({
         placeAt,
       }
     );
-    const titles = slides.filter((slide) => slide.photoIds.length === 0);
-    return { slides: slides.length - titles.length, titles: titles.length };
+    const titles = slides.filter(
+      (slide) => captionEmphasis(slide) === "title"
+    ).length;
+    const photoSlides = slides.filter(
+      (slide) => slide.photoIds.length > 0 && !slide.blurred
+    );
+    return { slides: photoSlides.length, titles };
   }, [
     aspectRatio,
     collageGap,
@@ -197,7 +204,7 @@ export function ArrangeByDateDialog({
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Title slides</Label>
+              <Label>Titles</Label>
               <Select
                 onValueChange={(value) =>
                   update(
@@ -219,6 +226,12 @@ export function ArrangeByDateDialog({
                   ))}
                 </SelectContent>
               </Select>
+              {(options.titlePerDay || options.titlePerPlace) && (
+                <TitlePlacement
+                  onChange={(titlePlacement) => update({ titlePlacement })}
+                  value={options.titlePlacement}
+                />
+              )}
             </div>
           </div>
 

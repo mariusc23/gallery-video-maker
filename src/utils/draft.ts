@@ -10,7 +10,11 @@ import type {
 import type { PlaceLookup } from "./places";
 
 import { applyTheme } from "./applyTheme";
-import { arrangeByDate, DEFAULT_ARRANGE_OPTIONS } from "./arrangeByDate";
+import {
+  arrangeByDate,
+  DEFAULT_ARRANGE_OPTIONS,
+  type TitlePlacement,
+} from "./arrangeByDate";
 import { isVideo } from "./clipTiming";
 import { findDuplicateGroups } from "./duplicates";
 
@@ -20,6 +24,7 @@ export interface DraftChoices {
   dropDuplicates: boolean;
   pace?: DraftPace;
   themeId: string;
+  titlePlacement?: TitlePlacement;
   titles: DraftTitles;
 }
 
@@ -124,6 +129,7 @@ export function planDraft(input: DraftInput): DraftResult {
       ...DEFAULT_ARRANGE_OPTIONS,
       titlePerDay: choices.titles !== "none",
       titlePerPlace: choices.titles === "dayAndPlace",
+      titlePlacement: choices.titlePlacement ?? "slide",
     },
     {
       aspectRatio: choices.aspectRatio,

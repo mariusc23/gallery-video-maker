@@ -21,7 +21,7 @@ import {
 } from "@/data/layouts";
 import { beginPointerGesture, recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
-import { clipSlideDuration } from "@/utils/clipTiming";
+import { clipSlideDuration, isVideo } from "@/utils/clipTiming";
 
 import { LayoutPicker } from "./LayoutPicker";
 import { SlideMediaSlots } from "./SlideMediaSlots";
@@ -43,6 +43,7 @@ export function SlideInspector({ slide }: { slide: Slide }) {
   const isUnsuitable = !!layout && !suitableLayouts.includes(layout);
   const seconds = slide.duration / 30;
   const clipDuration = clipSlideDuration(slide, photos);
+  const hasVideo = slide.photoIds.some((id) => isVideo(photos[id]));
 
   const changeLayout = (layoutId: string) => {
     const next = COLLAGE_LAYOUTS.find((l) => l.id === layoutId);
@@ -87,6 +88,29 @@ export function SlideInspector({ slide }: { slide: Slide }) {
           </PanelSection>
           <PanelSection title="Media">
             <SlideMediaSlots slide={slide} />
+            <Button
+              aria-pressed={slide.blurred ?? false}
+              className="w-full"
+              disabled={hasVideo && !slide.blurred}
+              onClick={() =>
+                recordChange(
+                  slide.blurred ? "Show photos sharp" : "Blur photos",
+                  () =>
+                    updateSlide(slide.id, {
+                      blurred: slide.blurred ? undefined : true,
+                    })
+                )
+              }
+              size="sm"
+              variant={slide.blurred ? "default" : "outline"}
+            >
+              Blur photos
+            </Button>
+            <Hint>
+              {hasVideo
+                ? "Slides with a video cannot be blurred."
+                : "Blurred photos make a background for a title."}
+            </Hint>
           </PanelSection>
         </>
       )}

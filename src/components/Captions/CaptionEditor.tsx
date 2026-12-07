@@ -96,6 +96,30 @@ export function CaptionEditor({ slide }: CaptionEditorProps) {
         placeholder="Subtitle (optional)"
         value={caption?.subtitle ?? ""}
       />
+      {caption && !isTitle && (
+        <div aria-label="Caption size" className="flex gap-2" role="group">
+          {(["caption", "title"] as const).map((emphasis) => (
+            <Button
+              aria-pressed={(caption.emphasis ?? "caption") === emphasis}
+              className="h-7 flex-1 text-xs"
+              key={emphasis}
+              onClick={() =>
+                editCaption("Change caption size", {
+                  emphasis: emphasis === "title" ? "title" : undefined,
+                })
+              }
+              size="sm"
+              variant={
+                (caption.emphasis ?? "caption") === emphasis
+                  ? "default"
+                  : "outline"
+              }
+            >
+              {emphasis === "title" ? "Title size" : "Caption size"}
+            </Button>
+          ))}
+        </div>
+      )}
       <CaptionPositionPicker
         onChange={(position) => editCaption("Move caption", { position })}
         value={caption?.position ?? null}

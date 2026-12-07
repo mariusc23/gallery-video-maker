@@ -172,6 +172,7 @@ export class WebCodecsExporter {
     const openReaders = async (slideIndex: number): Promise<SlideReaders> => {
       const slide = slides[slideIndex];
       const readers: SlideReaders = new Map();
+      if (slide.blurred) return readers;
       for (const [slotIndex, photoId] of slide.photoIds.entries()) {
         const photo = photos[photoId];
         if (!isVideo(photo)) continue;

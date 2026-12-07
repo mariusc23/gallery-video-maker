@@ -20,6 +20,8 @@ export interface AudioTrack {
 // What fills the rest of a slot around a photo that is fitted, not cropped
 export type Backdrop = "blur" | "color";
 
+export type CaptionEmphasis = "caption" | "title";
+
 export type CaptionPosition = "bottom" | "center" | "top";
 
 export interface CaptionStyle {
@@ -86,6 +88,7 @@ export interface ProjectSettings {
 }
 
 export interface SlideCaption {
+  emphasis?: CaptionEmphasis;
   position: CaptionPosition;
   subtitle?: string;
   text: string;
@@ -179,6 +182,7 @@ export interface LayoutSlot {
 // Slide type - all slides are now treated as layouts with photo slots
 export interface Slide {
   backgroundColor?: string;
+  blurred?: boolean; // slots show only their blurred backdrop, as behind a title
   caption?: SlideCaption;
   duration: number; // in frames at 30fps
   id: string;

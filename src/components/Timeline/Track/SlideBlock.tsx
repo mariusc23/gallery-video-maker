@@ -180,7 +180,10 @@ function SlideThumbnail({
             {photo?.thumbnail && (
               <img
                 alt=""
-                className="h-full w-full object-cover"
+                className={cn(
+                  "h-full w-full object-cover",
+                  slide.blurred && "scale-110 blur-[2px] brightness-75"
+                )}
                 draggable={false}
                 src={photo.thumbnail}
               />
@@ -188,6 +191,11 @@ function SlideThumbnail({
           </div>
         );
       })}
+      {slide.blurred && slide.caption?.text && (
+        <div className="absolute inset-0 flex items-center justify-center px-1 text-center leading-tight text-white">
+          <span className="line-clamp-2">{slide.caption.text}</span>
+        </div>
+      )}
     </div>
   );
 }

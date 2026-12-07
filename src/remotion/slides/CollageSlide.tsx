@@ -107,10 +107,11 @@ export const CollageSlide: React.FC<CollageSlideProps> = ({ slide }) => {
               zIndex: slot.zIndex || 0,
             }}
           >
-            {needsBackdrop(settings.backdrop, cropConfig) && (
+            {(slide.blurred ||
+              needsBackdrop(settings.backdrop, cropConfig)) && (
               <SlotBackdrop photo={photo} size={rect} />
             )}
-            {isVideo(photo) ? (
+            {slide.blurred ? null : isVideo(photo) ? (
               <ClipView crop={cropConfig} photo={photo} style={cropStyles} />
             ) : (
               <SlotImage

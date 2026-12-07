@@ -193,7 +193,7 @@ export class CanvasRenderer {
       const crop = slide.slotCrops?.[idx] ?? DEFAULT_SLOT_CROP;
       ctx.save();
       clipToBox(ctx, box);
-      if (image && needsBackdrop(this.look.backdrop, crop)) {
+      if (image && (slide.blurred || needsBackdrop(this.look.backdrop, crop))) {
         const { height, width, x, y } = box.rect;
         ctx.drawImage(
           this.backdropFor(`${slide.id}:${idx}`, image, box.rect),
@@ -203,7 +203,7 @@ export class CanvasRenderer {
           height
         );
       }
-      drawWithCrop(ctx, source, box.rect, crop, progress);
+      if (!slide.blurred) drawWithCrop(ctx, source, box.rect, crop, progress);
       ctx.restore();
     });
 

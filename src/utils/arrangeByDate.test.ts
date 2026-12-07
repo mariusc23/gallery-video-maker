@@ -196,6 +196,50 @@ describe("arrangeByDate", () => {
     });
   });
 
+  it("puts each day title over the first photo slide of the day when asked", () => {
+    const slides = arrangeByDate(
+      [
+        landscape("sat", JULY_4),
+        landscape("sat2", JULY_4 + 5 * MINUTE),
+        landscape("sun", JULY_4 + 24 * HOUR),
+      ],
+      { ...DEFAULT_ARRANGE_OPTIONS, titlePlacement: "overlay" },
+      context()
+    );
+    expect(shape(slides)).toEqual([["sat"], ["sat2"], ["sun"]]);
+    expect(slides.map((slide) => slide.caption)).toEqual([
+      { emphasis: "title", position: "center", text: "Saturday, July 4" },
+      undefined,
+      { emphasis: "title", position: "center", text: "Sunday, July 5" },
+    ]);
+  });
+
+  it("puts each day title on a blurred copy of the day's first slide when asked", () => {
+    const slides = arrangeByDate(
+      [landscape("sat", JULY_4), landscape("sun", JULY_4 + 24 * HOUR)],
+      { ...DEFAULT_ARRANGE_OPTIONS, titlePlacement: "blurred" },
+      context()
+    );
+    expect(shape(slides)).toEqual([["sat"], ["sat"], ["sun"], ["sun"]]);
+    expect(slides[0]).toMatchObject({
+      blurred: true,
+      caption: { emphasis: "title", text: "Saturday, July 4" },
+      layoutId: slides[1].layoutId,
+      slotCrops: slides[1].slotCrops,
+    });
+    expect(slides[1].blurred).toBeUndefined();
+    expect(slides[1].caption).toBeUndefined();
+  });
+
+  it("gives a plain title slide to a day that starts with a video", () => {
+    const slides = arrangeByDate(
+      [{ ...makeVideo("clip", 4), takenAt: JULY_4 }],
+      { ...DEFAULT_ARRANGE_OPTIONS, titlePlacement: "blurred" },
+      context()
+    );
+    expect(shape(slides)).toEqual(["Saturday, July 4", ["clip"]]);
+  });
+
   it("adds no title in the middle of an event that runs past midnight", () => {
     const evening = Date.UTC(2026, 6, 4, 23);
     const slides = arrangeByDate(

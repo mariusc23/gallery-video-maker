@@ -112,6 +112,19 @@ describe("applyTheme", () => {
     ]);
   });
 
+  it("gives blurred slides no motion and skips them in the alternation", () => {
+    const blurred = { ...makeSlide("title", ["p1"]), blurred: true };
+    const { slides } = applyTheme(
+      input({
+        slides: [blurred, makeSlide("a", ["p1"]), makeSlide("b", ["p2"])],
+      }),
+      theme("calm")
+    );
+    expect(slides[0].slotCrops?.[0]?.motion).toBeUndefined();
+    expect(slides[1].slotCrops![0].motion!.start.scale).toBe(1);
+    expect(slides[2].slotCrops![0].motion!.start.scale).toBeGreaterThan(1);
+  });
+
   it("removes motion when the theme has none", () => {
     const moving = applyTheme(input(), theme("energetic")).slides;
     const { slides } = applyTheme(input({ slides: moving }), theme("classic"));

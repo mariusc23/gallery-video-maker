@@ -36,6 +36,7 @@ export function clipSlideDuration(
   slide: Slide,
   photos: Record<string, Photo>
 ): null | number {
+  if (slide.blurred) return null;
   const layout = COLLAGE_LAYOUTS.find((l) => l.id === slide.layoutId);
   if (layout?.slots.length !== 1) return null;
   const photo = photos[slide.photoIds[0]];

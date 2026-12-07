@@ -1,4 +1,9 @@
-import type { AspectRatioId, CollageLayout, Slide } from "@/types";
+import type {
+  AspectRatioId,
+  CaptionEmphasis,
+  CollageLayout,
+  Slide,
+} from "@/types";
 
 export const TITLE_LAYOUT_ID = "title";
 
@@ -357,6 +362,14 @@ const FRAME_ASPECTS: Record<AspectRatioId, number> = {
   "9:16": 9 / 16,
   "16:9": 16 / 9,
 };
+
+export function captionEmphasis(
+  slide: Pick<Slide, "caption" | "layoutId">
+): CaptionEmphasis {
+  return isTitleSlide(slide) || slide.caption?.emphasis === "title"
+    ? "title"
+    : "caption";
+}
 
 export function frameAspect(aspectRatio: AspectRatioId): number {
   return FRAME_ASPECTS[aspectRatio];

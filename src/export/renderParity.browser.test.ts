@@ -111,6 +111,24 @@ const CASES: ParityCase[] = [
     }),
   },
   {
+    name: "a title over a collage",
+    slide: slide("split-horizontal", ["wide", "portrait"], [cover(), cover()], {
+      caption: {
+        emphasis: "title",
+        position: "center",
+        subtitle: "Lisbon",
+        text: "Saturday, July 4",
+      },
+    }),
+  },
+  {
+    name: "a title on a blurred collage",
+    slide: slide("split-horizontal", ["wide", "portrait"], [cover(), cover()], {
+      blurred: true,
+      caption: { emphasis: "title", position: "center", text: "Day one" },
+    }),
+  },
+  {
     name: "a collage with gaps and round corners",
     settings: {
       backgroundColor: "#f8fafc",

@@ -35,6 +35,7 @@ export function applyMotionToSlides(
 ): Slide[] {
   let variant = 0;
   return slides.map((slide) => {
+    if (slide.blurred) return slide;
     const slideVariant = slide.photoIds.some((photoId) => photos[photoId])
       ? variant++
       : variant;

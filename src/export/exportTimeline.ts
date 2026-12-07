@@ -24,6 +24,7 @@ export function collectAudioSegments(
   const layout = slideFrameLayout(slides, fps);
   return slides.flatMap((slide, slideIndex) =>
     slide.photoIds.flatMap((photoId, slotIndex): AudioSegment[] => {
+      if (slide.blurred) return [];
       const photo = photos[photoId];
       const crop = slide.slotCrops?.[slotIndex];
       if (!isVideo(photo) || !photo.video.hasAudio || crop?.muted) return [];

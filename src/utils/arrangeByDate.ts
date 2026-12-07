@@ -1,4 +1,10 @@
-import type { AspectRatioId, CollageLayout, Photo, Slide } from "@/types";
+import type {
+  AspectRatioId,
+  CollageLayout,
+  Photo,
+  Slide,
+  SlideCaption,
+} from "@/types";
 
 import { frameAspect, layoutsForAspect } from "@/data/layouts";
 
@@ -25,6 +31,7 @@ export interface ArrangeOptions {
   momentGapMs: number;
   titlePerDay: boolean;
   titlePerPlace: boolean;
+  titlePlacement: TitlePlacement;
 }
 
 export interface CollagePlan {
@@ -37,6 +44,10 @@ export interface TimedPhoto {
   time?: number;
 }
 
+// Where a day or place title goes: on a plain slide of its own, on a blurred
+// copy of the next slide, or over the next slide.
+export type TitlePlacement = "blurred" | "overlay" | "slide";
+
 const HOUR = 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
 
@@ -46,6 +57,7 @@ export const DEFAULT_ARRANGE_OPTIONS: ArrangeOptions = {
   momentGapMs: 2 * MINUTE,
   titlePerDay: true,
   titlePerPlace: false,
+  titlePlacement: "slide",
 };
 
 const PHOTO_DURATION = 90;
@@ -82,6 +94,14 @@ export function arrangeByDate(
     placeLabel(place, withCountry, context.locale);
 
   const slides: Slide[] = [];
+  let pendingTitle: SlideCaption | undefined;
+  const addTitle = (text: string, subtitle?: string) => {
+    if (options.titlePlacement === "slide") {
+      slides.push(titleSlide(titleCaption(text, subtitle), context.createId()));
+    } else {
+      pendingTitle = titleCaption(text, subtitle);
+    }
+  };
   let lastDay: string | undefined;
   let lastPlace: string | undefined;
   for (const [index, event] of events.entries()) {
@@ -91,12 +111,9 @@ export function arrangeByDate(
     if (options.titlePerDay && start !== undefined) {
       const day = dayKey(start, context.timeZone);
       if (day !== lastDay) {
-        slides.push(
-          titleSlide(
-            formatDayTitle(start, { ...context, withYear }),
-            context.createId(),
-            place && label(place)
-          )
+        addTitle(
+          formatDayTitle(start, { ...context, withYear }),
+          place && label(place)
         );
         placeNamed = place !== undefined;
         lastDay = day;
@@ -109,7 +126,7 @@ export function arrangeByDate(
       placeKey !== lastPlace &&
       !placeNamed
     ) {
-      slides.push(titleSlide(label(place), context.createId()));
+      addTitle(label(place));
     }
     if (placeKey) lastPlace = placeKey;
     for (const moment of splitByGap(event, options.momentGapMs)) {
@@ -119,9 +136,24 @@ export function arrangeByDate(
         aspect,
         options.maxPerCollage
       )) {
-        slides.push(
-          photoSlide(plan, { aspect, look: context.look }, context.createId())
+        const slide = photoSlide(
+          plan,
+          { aspect, look: context.look },
+          context.createId()
         );
+        if (!pendingTitle) {
+          slides.push(slide);
+        } else if (options.titlePlacement === "overlay") {
+          slides.push({ ...slide, caption: pendingTitle });
+        } else if (plan.photos.some(isVideo)) {
+          slides.push(titleSlide(pendingTitle, context.createId()), slide);
+        } else {
+          slides.push(
+            blurredTitleSlide(slide, pendingTitle, context.createId()),
+            slide
+          );
+        }
+        pendingTitle = undefined;
       }
     }
   }
@@ -225,6 +257,23 @@ export function splitByGap(items: TimedPhoto[], gapMs: number): TimedPhoto[][] {
   return groups;
 }
 
+// The next slide, blurred, as the background of its title. A video does not
+// play behind a title, so a slide with a video gets a plain title slide.
+function blurredTitleSlide(
+  next: Slide,
+  caption: SlideCaption,
+  id: string
+): Slide {
+  return {
+    ...next,
+    blurred: true,
+    caption,
+    duration: TITLE_DURATION,
+    id,
+    transition: { ...TRANSITION },
+  };
+}
+
 // The place where most of the photos with a location were taken.
 function commonPlace(
   event: TimedPhoto[],
@@ -317,11 +366,22 @@ function singleLayout(layouts: CollageLayout[]): CollageLayout {
   );
 }
 
-function titleSlide(text: string, id: string, subtitle?: string): Slide {
-  return makeTitleSlide(
-    { position: "center", text, ...(subtitle ? { subtitle } : {}) },
-    { duration: TITLE_DURATION, id, transition: { ...TRANSITION } }
-  );
+function titleCaption(text: string, subtitle?: string): SlideCaption {
+  return {
+    emphasis: "title",
+    position: "center",
+    text,
+    ...(subtitle ? { subtitle } : {}),
+  };
+}
+
+function titleSlide(title: SlideCaption, id: string): Slide {
+  const { emphasis: _emphasis, ...caption } = title;
+  return makeTitleSlide(caption, {
+    duration: TITLE_DURATION,
+    id,
+    transition: { ...TRANSITION },
+  });
 }
 
 function yearOf(time: number, timeZone: string | undefined): string {

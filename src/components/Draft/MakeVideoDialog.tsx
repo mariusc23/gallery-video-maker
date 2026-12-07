@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import type { AspectRatioId } from "@/types";
 
 import { AUDIO_FILE_ACCEPT, isAudioFile } from "@/audio/audioFiles";
+import { TitlePlacement } from "@/components/Captions/TitlePlacement";
 import { ThemeSwatch } from "@/components/Themes/ThemeSwatch";
 import { Button } from "@/components/ui/button";
 import {
@@ -207,7 +208,7 @@ export function MakeVideoDialog({ onOpenChange, open }: MakeVideoDialogProps) {
           </div>
 
           <div className="space-y-2">
-            <Label>Title slides</Label>
+            <Label>Titles</Label>
             <Select
               onValueChange={(value) =>
                 update({ titles: value as DraftChoices["titles"] })
@@ -227,6 +228,12 @@ export function MakeVideoDialog({ onOpenChange, open }: MakeVideoDialogProps) {
                 <SelectItem value="none">None</SelectItem>
               </SelectContent>
             </Select>
+            {choices.titles !== "none" && (
+              <TitlePlacement
+                onChange={(titlePlacement) => update({ titlePlacement })}
+                value={choices.titlePlacement ?? "slide"}
+              />
+            )}
           </div>
         </fieldset>
 

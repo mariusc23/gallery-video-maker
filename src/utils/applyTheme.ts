@@ -44,15 +44,17 @@ export function applyTheme(
     if (!targets.has(slide.id)) return slide;
     const type =
       theme.transitionTypes[slideIndex++ % theme.transitionTypes.length];
-    const slideVariant = slide.photoIds.some(
-      (photoId) => photos[photoId] && !isVideo(photos[photoId])
-    )
-      ? variant++
-      : variant;
+    const slideVariant =
+      !slide.blurred &&
+      slide.photoIds.some(
+        (photoId) => photos[photoId] && !isVideo(photos[photoId])
+      )
+        ? variant++
+        : variant;
     const slotCrops = slide.photoIds.map((photoId, slot): SlotCropConfig => {
       const crop = slide.slotCrops?.[slot] ?? { ...DEFAULT_SLOT_CROP };
       const photo = photos[photoId];
-      if (!photo || isVideo(photo)) return crop;
+      if (!photo || isVideo(photo) || slide.blurred) return crop;
       const { motion: _previous, ...rest } = crop;
       const motion = createSlotMotion(
         theme.motion,
