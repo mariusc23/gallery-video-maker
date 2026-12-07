@@ -285,6 +285,7 @@ function padSpan(start: number, length: number, weight: number): FaceSpan {
 }
 
 function photoFaces(photo: Photo | undefined): FaceBox[] {
+  if (photo?.subject) return [{ ...photo.subject, height: 0, width: 0 }];
   if (photo?.faces && photo.faces.length > 0) return photo.faces;
   if (photo?.faceCenter) {
     return [{ ...photo.faceCenter, height: 0, width: 0 }];

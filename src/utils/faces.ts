@@ -97,6 +97,7 @@ export function orderPhotosForSlots<T extends Photo | undefined>(
 
 export function widthDemand(photo: Photo | undefined): number {
   if (!photo) return 1;
+  if (photo.subject) return photo.aspectRatio;
   const group = faceGroupBox(photo.faces);
   if (!group || group.height === 0) return photo.aspectRatio;
   return Math.max(

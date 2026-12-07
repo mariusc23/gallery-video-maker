@@ -80,5 +80,9 @@ function counterpartLayout(
 }
 
 function hasFaces(photo: Photo): boolean {
-  return (photo.faces?.length ?? 0) > 0 || photo.faceCenter !== undefined;
+  return (
+    (photo.faces?.length ?? 0) > 0 ||
+    photo.faceCenter !== undefined ||
+    photo.subject !== undefined
+  );
 }

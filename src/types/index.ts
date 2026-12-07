@@ -66,6 +66,7 @@ export interface Photo {
   kind: MediaKind;
   location?: GeoLocation;
   sharpness?: number; // variance of the Laplacian on a small grayscale copy
+  subject?: { x: number; y: number }; // set by hand; replaces the detected faces
   takenAt?: number; // ms since epoch, from EXIF or file metadata
   thumbnail: string; // base64 data URL for thumbnails
   url: string; // Object URL for display

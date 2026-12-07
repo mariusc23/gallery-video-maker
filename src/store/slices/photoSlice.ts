@@ -1,6 +1,7 @@
 import type { Photo } from "@/types";
 import type { PhotoMetadata } from "@/utils/photoMetadata";
 
+import { type Subject, withPhotoSubject } from "@/utils/photoSubject";
 import { createPhotoFromFile } from "@/utils/photoUtils";
 
 import type { SliceCreator } from "./types";
@@ -12,6 +13,7 @@ export interface PhotoSlice {
   getPhoto: (photoId: string) => Photo | undefined;
   photos: Record<string, Photo>;
   removePhotos: (photoIds: string[]) => void;
+  setPhotoSubject: (photoId: string, subject: Subject | undefined) => void;
   updatePhotoMetadata: (updates: Record<string, PhotoMetadata>) => void;
   uploadProgress: null | { completed: number; total: number };
 }
@@ -71,6 +73,11 @@ export const createPhotoSlice: SliceCreator<PhotoSlice> = (set, get) => ({
         );
         return { photos, slides };
       })
+    ),
+
+  setPhotoSubject: (photoId, subject) =>
+    recordChange(subject ? "Set subject" : "Use detected subject", () =>
+      set((state) => withPhotoSubject(state, photoId, subject))
     ),
 
   updatePhotoMetadata: (updates) =>

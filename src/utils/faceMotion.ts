@@ -19,6 +19,7 @@ const MIN_FACE_SCALE = 1.1;
 // More zoom than this shows the pixels of a phone photo in a 4K export.
 const MAX_FACE_SCALE = 1.8;
 const NO_FACE_SCALE = 1.12;
+const SUBJECT_SCALE = 1.3;
 // Faces that fit together in this share of the viewport at the pan zoom are
 // one group, which reads better as one push-in than as a short pan.
 const GROUP_FITS_SHARE = 0.9;
@@ -42,6 +43,17 @@ export function faceMotion(
   };
   const faces = photo?.faces ?? [];
   const fit = crop.objectFit;
+
+  if (photo?.subject) {
+    const close = framingAround(
+      photo,
+      slotAspect,
+      photo.subject,
+      SUBJECT_SCALE,
+      fit
+    );
+    return { end: close, start: wide };
+  }
 
   if (!photo || faces.length === 0) {
     const center = photo?.faceCenter;

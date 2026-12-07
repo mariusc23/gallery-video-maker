@@ -149,6 +149,7 @@ export function subjectCenter(photo: Photo | undefined): {
   x: number;
   y: number;
 } {
+  if (photo?.subject) return photo.subject;
   const faces = photo?.faces;
   if (faces && faces.length > 0) {
     const left = Math.min(...faces.map((face) => face.x));

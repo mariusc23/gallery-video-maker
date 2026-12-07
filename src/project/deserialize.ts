@@ -120,6 +120,7 @@ export function restorePhotoMetadata(
     kind: serialized.kind ?? "image",
     location: serialized.location,
     sharpness: serialized.sharpness,
+    subject: serialized.subject,
     takenAt: serialized.takenAt,
     video: serialized.video,
     width: serialized.width,

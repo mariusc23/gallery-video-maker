@@ -48,6 +48,7 @@ describe("project files", () => {
       hash: "ff00ff00ff00ff00",
       location: { latitude: 45.5, longitude: -122.6 },
       sharpness: 312.5,
+      subject: { x: 0.2, y: 0.7 },
       takenAt: Date.UTC(2026, 6, 4, 12),
     };
     expect(restorePhotoMetadata(serializePhoto(photo))).toMatchObject({
@@ -55,6 +56,7 @@ describe("project files", () => {
       hash: photo.hash,
       location: photo.location,
       sharpness: photo.sharpness,
+      subject: photo.subject,
       takenAt: photo.takenAt,
     });
   });
