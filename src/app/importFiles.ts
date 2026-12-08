@@ -16,14 +16,15 @@ export async function importFiles(files: File[]): Promise<void> {
   if (media.length === 0 && audio.length > 0) openPanel("music");
 
   const { addAudioTracks, addPhotos } = useGalleryStore.getState();
-  const [photoIds, failedAudio] = await Promise.all([
-    media.length > 0 ? addPhotos(media) : [],
+  const [{ failed: failedMedia, photoIds }, failedAudio] = await Promise.all([
+    media.length > 0 ? addPhotos(media) : { failed: [], photoIds: [] },
     audio.length > 0 ? addMusic(addAudioTracks, audio) : [],
   ]);
   showNewMedia(photoIds);
-  if (failedAudio.length > 0) {
+  const failed = [...failedMedia, ...failedAudio];
+  if (failed.length > 0) {
     useWorkspace.setState((state) => ({
-      importFailures: [...state.importFailures, ...failedAudio],
+      importFailures: [...state.importFailures, ...failed],
     }));
   }
 }

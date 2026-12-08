@@ -45,9 +45,13 @@ const { makePhoto } = vi.hoisted(() => ({
 
 vi.mock("@/utils/photoUtils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/utils/photoUtils")>()),
-  createPhotoFromFile: vi.fn(async (file: File) =>
-    makePhoto(file.name.replace(/\.jpg$/, ""))
-  ),
+  createPhotoFromFile: vi.fn(async (file: File) => {
+    const id = file.name.replace(/\.jpg$/, "");
+    const [, delay] = /^slow(\d+)-/.exec(id) ?? [];
+    if (delay) await new Promise((r) => setTimeout(r, Number(delay)));
+    if (id.startsWith("broken")) throw new Error(`${file.name} is broken`);
+    return makePhoto(id);
+  }),
 }));
 
 const gallery = () => useGalleryStore.getState();
@@ -495,11 +499,12 @@ describe("photo memory", () => {
 describe("adding photos", () => {
   it("records the whole upload as one step", async () => {
     const before = currentDocument();
-    const ids = await gallery().addPhotos([
+    const { failed, photoIds } = await gallery().addPhotos([
       new File(["a"], "a.jpg"),
       new File(["b"], "b.jpg"),
     ]);
-    expect(ids).toEqual(["a", "b"]);
+    expect(photoIds).toEqual(["a", "b"]);
+    expect(failed).toEqual([]);
     expect(undoLabel()).toBe("Add photos");
     expect(gallery().uploadProgress).toBeNull();
 
@@ -511,6 +516,60 @@ describe("adding photos", () => {
   it("records nothing when every file is a duplicate", async () => {
     await gallery().addPhotos([new File(["p1"], "p1.jpg")]);
     expect(undoLabel()).toBeNull();
+  });
+
+  it("names the files it could not read and adds the others", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { failed, photoIds } = await gallery().addPhotos([
+      new File(["a"], "a.jpg"),
+      new File(["x"], "broken.jpg"),
+      new File(["b"], "b.jpg"),
+    ]);
+    expect(photoIds).toEqual(["a", "b"]);
+    expect(failed).toEqual(["broken.jpg"]);
+    expect(gallery().photos.broken).toBeUndefined();
+    expect(gallery().uploadProgress).toBeNull();
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it("records nothing when no file can be read", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { failed, photoIds } = await gallery().addPhotos([
+      new File(["x"], "broken1.jpg"),
+      new File(["y"], "broken2.jpg"),
+    ]);
+    expect(photoIds).toEqual([]);
+    expect(failed).toEqual(["broken1.jpg", "broken2.jpg"]);
+    expect(undoLabel()).toBeNull();
+    expect(gallery().uploadProgress).toBeNull();
+    warn.mockRestore();
+  });
+
+  it("keeps the input order when later files finish first", async () => {
+    const { photoIds } = await gallery().addPhotos([
+      new File(["a"], "slow30-a.jpg"),
+      new File(["b"], "slow1-b.jpg"),
+      new File(["c"], "slow10-c.jpg"),
+    ]);
+    expect(photoIds).toEqual(["slow30-a", "slow1-b", "slow10-c"]);
+    expect(Object.keys(gallery().photos).slice(-3)).toEqual(photoIds);
+  });
+
+  it("counts each finished file in the upload progress", async () => {
+    const progress: (null | number)[] = [];
+    const unsubscribe = useGalleryStore.subscribe((state, previous) => {
+      if (state.uploadProgress !== previous.uploadProgress) {
+        progress.push(state.uploadProgress?.completed ?? null);
+      }
+    });
+    await gallery().addPhotos([
+      new File(["a"], "slow20-a.jpg"),
+      new File(["b"], "slow1-b.jpg"),
+      new File(["c"], "slow5-c.jpg"),
+    ]);
+    unsubscribe();
+    expect(progress).toEqual([0, 1, 2, 3, null]);
   });
 });
 

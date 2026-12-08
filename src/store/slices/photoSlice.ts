@@ -3,13 +3,16 @@ import type { PhotoMetadata } from "@/utils/photoMetadata";
 
 import { type Subject, withPhotoSubject } from "@/utils/photoSubject";
 import { createPhotoFromFile } from "@/utils/photoUtils";
+import { mapWithConcurrency } from "@/utils/pool";
 
 import type { SliceCreator } from "./types";
 
 import { recordChange } from "../history";
 
 export interface PhotoSlice {
-  addPhotos: (files: File[]) => Promise<string[]>;
+  addPhotos: (
+    files: File[]
+  ) => Promise<{ failed: string[]; photoIds: string[] }>;
   getPhoto: (photoId: string) => Photo | undefined;
   photos: Record<string, Photo>;
   removePhotos: (photoIds: string[]) => void;
@@ -24,23 +27,33 @@ export const createPhotoSlice: SliceCreator<PhotoSlice> = (set, get) => ({
     const uniqueFiles = files.filter(
       (file) => !known.has(fileSignature({ file }))
     );
-    if (uniqueFiles.length === 0) return [];
+    if (uniqueFiles.length === 0) return { failed: [], photoIds: [] };
 
     const total = uniqueFiles.length;
-    set({ uploadProgress: { completed: 0, total } });
-    const newPhotos: Photo[] = [];
-    for (const [index, file] of uniqueFiles.entries()) {
-      try {
-        newPhotos.push(await createPhotoFromFile(file));
-      } catch (error) {
-        console.error("Failed to process photo:", error);
+    let completed = 0;
+    set({ uploadProgress: { completed, total } });
+    const results = await mapWithConcurrency(
+      uniqueFiles,
+      importConcurrency(),
+      async (file) => {
+        try {
+          return await createPhotoFromFile(file);
+        } catch (error) {
+          console.warn(`Could not add ${file.name}`, error);
+          return null;
+        } finally {
+          set({ uploadProgress: { completed: ++completed, total } });
+        }
       }
-      set({ uploadProgress: { completed: index + 1, total } });
-    }
+    );
+    const newPhotos = results.filter((photo) => photo !== null);
+    const failed = uniqueFiles
+      .filter((_, index) => results[index] === null)
+      .map((file) => file.name);
 
     if (newPhotos.length === 0) {
       set({ uploadProgress: null });
-      return [];
+      return { failed, photoIds: [] };
     }
     recordChange(newPhotos.length === 1 ? "Add photo" : "Add photos", () =>
       set((state) => ({
@@ -51,7 +64,7 @@ export const createPhotoSlice: SliceCreator<PhotoSlice> = (set, get) => ({
         uploadProgress: null,
       }))
     );
-    return newPhotos.map((photo) => photo.id);
+    return { failed, photoIds: newPhotos.map((photo) => photo.id) };
   },
 
   getPhoto: (photoId) => get().photos[photoId],
@@ -99,4 +112,10 @@ export const createPhotoSlice: SliceCreator<PhotoSlice> = (set, get) => ({
 
 function fileSignature({ file }: Pick<Photo, "file">): string {
   return `${file.name}:${file.size}`;
+}
+
+// Each import in progress keeps a full-size decoded image in memory. The
+// limit of 4 keeps the memory use low on computers with many cores.
+function importConcurrency(): number {
+  return Math.min(4, globalThis.navigator?.hardwareConcurrency || 1);
 }
