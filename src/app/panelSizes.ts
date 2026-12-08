@@ -17,7 +17,7 @@ export interface WorkspaceLayout {
 
 export const PANEL_WIDTH: PaneSize = { default: 320, max: 480, min: 240 };
 export const INSPECTOR_WIDTH: PaneSize = { default: 320, max: 480, min: 280 };
-export const TIMELINE_HEIGHT: PaneSize = { default: 220, max: 640, min: 136 };
+export const TIMELINE_HEIGHT: PaneSize = { default: 320, max: 640, min: 136 };
 
 export const KEY_STEP = 16;
 export const LARGE_KEY_STEP = 64;

@@ -192,10 +192,13 @@ function App() {
         side="after"
         size={timelineHeight}
       />
+      {/* The timeline fits its lanes. The stored height is the most it
+          can take before it scrolls, so it has no empty space below the
+          lanes. */}
       <div
-        className="flex max-h-[60dvh] min-h-34 shrink-0 flex-col"
+        className="flex shrink-0 flex-col"
         ref={timelineRef}
-        style={{ height: timelineHeight }}
+        style={{ maxHeight: `min(60dvh, ${timelineHeight}px)` }}
       >
         <Timeline />
       </div>

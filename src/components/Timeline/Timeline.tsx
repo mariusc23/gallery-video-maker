@@ -404,7 +404,7 @@ export function Timeline() {
   return (
     <section
       aria-label="Timeline"
-      className="bg-panel flex min-h-0 flex-1 flex-col border-t"
+      className="bg-panel flex min-h-0 flex-col border-t"
     >
       <div className="flex h-11 items-center gap-2 border-b px-2">
         <Transport totalFrames={totalFrames} />
@@ -462,7 +462,7 @@ export function Timeline() {
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 overflow-y-auto">
+      <div className="flex min-h-0 overflow-y-auto">
         <div className="bg-background/50 text-muted-foreground w-10 shrink-0 border-r">
           <div className="border-b" style={{ height: RULER_HEIGHT }} />
           <LaneHeader height={SLIDE_LANE_HEIGHT} icon={Film} label="Slides" />
