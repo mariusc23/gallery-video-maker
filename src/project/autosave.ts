@@ -1,5 +1,6 @@
 import type { AudioTrack, Photo, ProjectSettings, Slide } from "@/types";
 
+import { showToast } from "@/app/toasts";
 import {
   documentChanged,
   mediaInHistory,
@@ -12,7 +13,9 @@ import type { SerializedAudioTrack, SerializedPhoto } from "./types";
 import { deleteValue, getValue, setValue } from "./db";
 import { restoreAudioTrack, restorePhotoMetadata } from "./deserialize";
 import { useDocumentStore } from "./documentStore";
+import { saveProject } from "./saveProject";
 import { serializeAudioTrack, serializePhoto } from "./serialize";
+import { hasRoomFor, isQuotaExceeded } from "./storageSpace";
 
 const SESSIONS_DIR = "sessions";
 const SESSION_FILE = "session.json";
@@ -45,6 +48,7 @@ interface StoredPhoto extends SerializedPhoto {
 }
 
 let started = false;
+let mediaWarningShown = false;
 
 export function isAutosaveSupported(): boolean {
   return (
@@ -73,6 +77,14 @@ export async function startAutosave({ fresh }: { fresh: boolean }) {
   }
   await pruneSessions(sessionsDir, session.id);
   await watchSession(session);
+}
+
+async function canStoreMedia(bytes: number): Promise<boolean> {
+  if (bytes === 0) return true;
+  const estimate = await navigator.storage.estimate?.().catch(() => undefined);
+  if (hasRoomFor(estimate, bytes)) return true;
+  warnMediaNotKept();
+  return false;
 }
 
 async function claimSession(
@@ -235,6 +247,15 @@ function tryHoldLock(id: string): Promise<boolean> {
   });
 }
 
+function warnMediaNotKept() {
+  if (mediaWarningShown) return;
+  mediaWarningShown = true;
+  showToast(
+    "This browser is out of storage space, so autosave can't keep your media. Save the project to a file to keep your work.",
+    { label: "Save", onClick: () => void saveProject({ saveAs: false }) }
+  );
+}
+
 async function watchSession({ dir, id }: ClaimedSession): Promise<void> {
   const photosDir = await dir.getDirectoryHandle(PHOTOS_DIR, { create: true });
   const writtenPhotoIds = new Set<string>();
@@ -254,21 +275,11 @@ async function watchSession({ dir, id }: ClaimedSession): Promise<void> {
       useGalleryStore.getState();
     const document = useDocumentStore.getState();
 
-    for (const photo of Object.values(photos)) {
-      if (writtenPhotoIds.has(photo.id)) continue;
-      await writeFile(photosDir, photo.id, photo.file);
-      writtenPhotoIds.add(photo.id);
-    }
     const inHistory = mediaInHistory();
     for (const photoId of [...writtenPhotoIds]) {
       if (photos[photoId] || inHistory.photoIds.has(photoId)) continue;
       await photosDir.removeEntry(photoId).catch(() => {});
       writtenPhotoIds.delete(photoId);
-    }
-    for (const track of audioTracks) {
-      if (writtenAudioIds.has(track.id)) continue;
-      await writeFile(audioDir, track.id, track.file);
-      writtenAudioIds.add(track.id);
     }
     for (const trackId of [...writtenAudioIds]) {
       if (
@@ -279,6 +290,34 @@ async function watchSession({ dir, id }: ClaimedSession): Promise<void> {
       }
       await audioDir.removeEntry(trackId).catch(() => {});
       writtenAudioIds.delete(trackId);
+    }
+
+    const newPhotos = Object.values(photos).filter(
+      (photo) => !writtenPhotoIds.has(photo.id)
+    );
+    const newTracks = audioTracks.filter(
+      (track) => !writtenAudioIds.has(track.id)
+    );
+    const newBytes = [...newPhotos, ...newTracks].reduce(
+      (total, media) => total + media.file.size,
+      0
+    );
+    let isMediaKept = await canStoreMedia(newBytes);
+    if (isMediaKept) {
+      try {
+        for (const photo of newPhotos) {
+          await writeMediaFile(photosDir, photo.id, photo.file);
+          writtenPhotoIds.add(photo.id);
+        }
+        for (const track of newTracks) {
+          await writeMediaFile(audioDir, track.id, track.file);
+          writtenAudioIds.add(track.id);
+        }
+      } catch (error) {
+        if (!isQuotaExceeded(error)) throw error;
+        isMediaKept = false;
+        warnMediaNotKept();
+      }
     }
 
     const session: SessionFile = {
@@ -304,11 +343,11 @@ async function watchSession({ dir, id }: ClaimedSession): Promise<void> {
       }
       savedHandle = document.fileHandle;
     }
-    if (!persistenceRequested && session.photos.length > 0) {
+    if (!persistenceRequested && hasSessionContent(session)) {
       persistenceRequested = true;
-      void navigator.storage.persist?.();
+      navigator.storage.persist?.().catch(() => {});
     }
-    if (writtenVersion === version) {
+    if (isMediaKept && writtenVersion === version) {
       useDocumentStore.setState({ isAutosaveCurrent: true });
     }
   };
@@ -320,7 +359,10 @@ async function watchSession({ dir, id }: ClaimedSession): Promise<void> {
       const scheduledVersion = version;
       queue = queue
         .then(() => write(scheduledVersion))
-        .catch((error) => console.warn("Autosave failed", error));
+        .catch((error) => {
+          if (isQuotaExceeded(error)) warnMediaNotKept();
+          console.warn("Autosave failed", error);
+        });
     }, WRITE_DELAY_MS);
   };
 
@@ -346,6 +388,26 @@ async function writeFile(
 ): Promise<void> {
   const handle = await dir.getFileHandle(name, { create: true });
   const writable = await handle.createWritable();
-  await writable.write(data);
-  await writable.close();
+  try {
+    await writable.write(data);
+    await writable.close();
+  } catch (error) {
+    await writable.abort().catch(() => {});
+    throw error;
+  }
+}
+
+// If the write fails, an empty file stays. Restore and the next autosave
+// then use that empty file as the media, so remove it.
+async function writeMediaFile(
+  dir: FileSystemDirectoryHandle,
+  name: string,
+  data: Blob
+): Promise<void> {
+  try {
+    await writeFile(dir, name, data);
+  } catch (error) {
+    await dir.removeEntry(name).catch(() => {});
+    throw error;
+  }
 }
