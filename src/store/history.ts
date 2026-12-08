@@ -2,7 +2,7 @@ import { create, type StoreApi } from "zustand";
 
 import type { AudioTrack, Photo, ProjectSettings, Slide } from "@/types";
 
-import { normalizeSlides } from "@/utils/clipTiming";
+import { normalizeClipSpeeds, normalizeSlides } from "@/utils/clipTiming";
 import { revokePhotoUrls } from "@/utils/photoUtils";
 import { resolveSettings } from "@/utils/projectSettings";
 
@@ -209,7 +209,10 @@ export function replaceDocument(input: GalleryDocumentInput): void {
       playheadFrame: 0,
       selectedSlideIds: new Set(),
       settings: document.settings,
-      slides: normalizeSlides(document.slides, document.photos),
+      slides: normalizeSlides(
+        normalizeClipSpeeds(document.slides),
+        document.photos
+      ),
     });
   } finally {
     isApplying = false;

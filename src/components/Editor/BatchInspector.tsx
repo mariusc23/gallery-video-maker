@@ -7,6 +7,7 @@ import { BatchCaptionControls } from "@/components/Captions/BatchCaptionControls
 import { Field, Hint, Panel, PanelSection } from "@/components/Layout/Panel";
 import { BatchMotionControls } from "@/components/Motion/BatchMotionControls";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   Select,
   SelectContent,
@@ -16,9 +17,11 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { frameAspect, layoutsForAspect } from "@/data/layouts";
-import { beginPointerGesture } from "@/store/history";
+import { beginPointerGesture, recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
+import { clipSpeed, isVideo, storedSpeed } from "@/utils/clipTiming";
 
+import { CLIP_SPEED_OPTIONS, speedLabel } from "./clipSpeedOptions";
 import { LayoutPicker } from "./LayoutPicker";
 import { TRANSITION_TYPES } from "./transitions";
 
@@ -29,14 +32,41 @@ export function BatchInspector() {
   const batchUpdateSlides = useGalleryStore((state) => state.batchUpdateSlides);
   const batchChangeLayout = useGalleryStore((state) => state.batchChangeLayout);
   const clearSelection = useGalleryStore((state) => state.clearSelection);
+  const photos = useGalleryStore((state) => state.photos);
+  const updateSlotCrop = useGalleryStore((state) => state.updateSlotCrop);
 
   const selected = slides.filter((slide) => selectedSlideIds.has(slide.id));
   const ids = selected.map((slide) => slide.id);
   const layoutId = shared(selected.map((slide) => slide.layoutId));
   const duration = shared(selected.map((slide) => slide.duration));
   const transition = shared(selected.map((slide) => slide.transition.type));
+  const clipSlots = selected.flatMap((slide) =>
+    slide.photoIds.flatMap((photoId, slotIndex) =>
+      isVideo(photos[photoId])
+        ? [
+            {
+              slideId: slide.id,
+              slotIndex,
+              speed: clipSpeed(slide.slotCrops?.[slotIndex]?.speed),
+            },
+          ]
+        : []
+    )
+  );
+  const speed = shared(clipSlots.map((slot) => slot.speed));
   const totalSeconds =
     selected.reduce((sum, slide) => sum + slide.duration, 0) / 30;
+
+  const setClipSpeed = (value: string) => {
+    const next = Number(value);
+    recordChange(`Set clip speed to ${speedLabel(next)}`, () => {
+      for (const slot of clipSlots) {
+        updateSlotCrop(slot.slideId, slot.slotIndex, {
+          speed: storedSpeed(next),
+        });
+      }
+    });
+  };
 
   return (
     <Panel
@@ -109,6 +139,16 @@ export function BatchInspector() {
             </SelectContent>
           </Select>
         </Field>
+        {clipSlots.length > 0 && (
+          <Field label="Clip speed">
+            <SegmentedControl
+              aria-label="Clip speed"
+              onChange={setClipSpeed}
+              options={CLIP_SPEED_OPTIONS}
+              value={speed === null ? null : String(speed)}
+            />
+          </Field>
+        )}
       </PanelSection>
 
       <PanelSection title="Captions and motion">

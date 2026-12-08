@@ -101,6 +101,7 @@ export interface SlotCropConfig {
   offsetX: number; // -1 to 1, 0 = centered
   offsetY: number; // -1 to 1, 0 = centered
   scale?: number; // zoom when there is no motion, 1 = the cover crop
+  speed?: number; // playback rate of a clip, 1 when undefined
   trimEnd?: number; // in frames at 30fps from the start of the clip
   trimStart?: number; // in frames at 30fps from the start of the clip
 }

@@ -24,6 +24,9 @@ import { captionEmphasis } from "@/data/layouts";
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SLOT_CROP } from "@/types";
 import {
   BASE_FPS,
+  clipFrameCount,
+  clipPlayFrames,
+  type ClipRange,
   clipRange,
   clipSecondsAt,
   isVideo,
@@ -133,7 +136,8 @@ interface ClipPlacement {
   slot: PixelRect;
   slotFormat: string;
   slotSize: Size;
-  start: number;
+  source: ClipRange;
+  sourceFrames: number;
   type: "clip";
 }
 
@@ -237,7 +241,7 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
       const range = clipRange(photo, crop);
       const playFrames = Math.min(
         slideFrames[slideIndex],
-        Math.ceil(((range.end - range.start) * fps) / BASE_FPS)
+        clipPlayFrames(range, fps)
       );
       const slotFormat = addSlotFormat();
       const frameAt = (frame: number) =>
@@ -263,7 +267,8 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
           height: slotFormat.height,
           width: slotFormat.width,
         },
-        start: range.start,
+        source: range,
+        sourceFrames: clipFrameCount(photo),
         type: "clip",
       };
     }
@@ -535,6 +540,7 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
         );
       } else {
         const tailStart = incoming + placement.playFrames;
+        const clipRate = BASE_FPS * placement.source.speed;
         if (placement.firstFrame && incoming > 0) {
           pushStill(
             lines,
@@ -556,17 +562,18 @@ export function buildFcpxmlProject(input: BuildFcpxmlInput): FcpxmlProject {
             offset: t(incoming),
             ref: assetId(placement.clip, mediaFiles),
             srcEnable: placement.audible ? "all" : "video",
-            start: formatTime(placement.start, BASE_FPS),
+            start: formatTime(placement.source.start, clipRate),
           })}>`
         );
+        lines.push(...timeMapLines(placement.source, placement.sourceFrames));
         lines.push(
           ...adjustTransformLines(
             placement.clip,
             motion,
             motionSamples(0, placement.playFrames, (frame) =>
               formatTime(
-                placement.start * fps + frame * BASE_FPS,
-                BASE_FPS * fps
+                placement.source.start * fps + frame * clipRate,
+                clipRate * fps
               )
             )
           )
@@ -1311,6 +1318,23 @@ function slotPlacementAt(
 
 function stripExtension(fileName: string): string {
   return fileName.replace(/\.[^.]+$/, "");
+}
+
+// Final Cut gives a retimed clip a new local timeline: each timept maps a
+// time on it to a time in the media. The start and the keyframes of the
+// clip use the new timeline. The pitch follows the speed, as in the preview.
+function timeMapLines(source: ClipRange, sourceFrames: number): string[] {
+  if (source.speed === 1) return [];
+  return [
+    `              <timeMap ${attrs({ preservesPitch: 0 })}>`,
+    `                <timept ${attrs({ interp: "linear", time: "0s", value: "0s" })}/>`,
+    `                <timept ${attrs({
+      interp: "linear",
+      time: formatTime(sourceFrames, BASE_FPS * source.speed),
+      value: formatTime(sourceFrames, BASE_FPS),
+    })}/>`,
+    "              </timeMap>",
+  ];
 }
 
 function toTargetFrames(baseFrames: number, fps: number): number {

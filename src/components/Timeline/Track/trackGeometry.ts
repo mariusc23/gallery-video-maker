@@ -43,9 +43,9 @@ export function clipTrimEndForDuration(
   crop: SlotCropConfig | undefined,
   duration: number
 ): number {
-  const { start } = clipRange(photo, crop);
+  const { speed, start } = clipRange(photo, crop);
   const total = clipFrameCount(photo);
-  const end = start + Math.round(duration);
+  const end = start + Math.round(duration * speed);
   return Math.min(total, Math.max(start + MIN_TRIM_FRAMES, end));
 }
 

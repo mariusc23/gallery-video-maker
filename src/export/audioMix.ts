@@ -57,15 +57,23 @@ export class AudioMixer {
       const to = Math.min(end, segment.timelineStart + segment.duration);
       if (to <= from) continue;
 
-      const sourceFrom = segment.sourceStart + (from - segment.timelineStart);
+      const sourceFrom =
+        segment.sourceStart + (from - segment.timelineStart) * segment.speed;
       const part = await this.decode(
         segment.photo.id,
         segment.photo.file,
         sourceFrom,
-        to - from
+        (to - from) * segment.speed
       );
       if (part)
-        schedule(context, context.destination, part, from - start, to - from);
+        schedule(
+          context,
+          context.destination,
+          part,
+          from - start,
+          (to - from) * segment.speed,
+          segment.speed
+        );
     }
 
     for (const track of this.music.tracks) {
@@ -173,12 +181,19 @@ function schedule(
   destination: AudioNode,
   part: { buffer: AudioBuffer; offset: number },
   when: number,
-  duration: number
+  sourceDuration: number,
+  speed = 1
 ): void {
   const delay = Math.max(0, -part.offset);
-  if (duration - delay <= 0) return;
+  if (sourceDuration - delay <= 0) return;
   const node = context.createBufferSource();
   node.buffer = part.buffer;
+  // The pitch follows the speed. The preview plays clips the same way.
+  node.playbackRate.value = speed;
   node.connect(destination);
-  node.start(when + delay, Math.max(0, part.offset), duration - delay);
+  node.start(
+    when + delay / speed,
+    Math.max(0, part.offset),
+    sourceDuration - delay
+  );
 }

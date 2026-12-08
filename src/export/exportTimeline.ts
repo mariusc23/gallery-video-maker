@@ -1,11 +1,12 @@
 import type { Photo, Slide } from "@/types";
 
-import { BASE_FPS, clipRange, isVideo } from "@/utils/clipTiming";
+import { BASE_FPS, clipLength, clipRange, isVideo } from "@/utils/clipTiming";
 
 export interface AudioSegment {
-  duration: number;
+  duration: number; // timeline seconds
   photo: Photo;
   sourceStart: number;
+  speed: number;
   timelineStart: number;
 }
 
@@ -32,12 +33,10 @@ export function collectAudioSegments(
       const { frames, startFrame } = layout[slideIndex];
       return [
         {
-          duration: Math.min(
-            (range.end - range.start) / BASE_FPS,
-            frames / fps
-          ),
+          duration: Math.min(clipLength(range) / BASE_FPS, frames / fps),
           photo,
           sourceStart: photo.video.startTime + range.start / BASE_FPS,
+          speed: range.speed,
           timelineStart: startFrame / fps,
         },
       ];

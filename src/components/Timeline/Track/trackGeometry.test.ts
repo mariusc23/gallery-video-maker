@@ -63,6 +63,15 @@ describe("clipTrimEndForDuration", () => {
     );
   });
 
+  it("uses source frames at the clip's speed", () => {
+    expect(
+      clipTrimEndForDuration(video, { ...crop, speed: 2, trimStart: 30 }, 30)
+    ).toBe(90);
+    expect(
+      clipTrimEndForDuration(video, { ...crop, speed: 0.5, trimStart: 30 }, 60)
+    ).toBe(60);
+  });
+
   it("stops at the end of the clip", () => {
     expect(clipTrimEndForDuration(video, crop, 500)).toBe(120);
   });

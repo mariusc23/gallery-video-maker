@@ -98,6 +98,51 @@ describe("clips in the Final Cut project", () => {
     );
   });
 
+  it("retimes a clip that plays at another speed", () => {
+    const fast = {
+      ...clip,
+      duration: 30,
+      slotCrops: [{ ...clip.slotCrops[0], speed: 2 }],
+    };
+    const { xml } = build([fast]);
+    const assetClip = element(xml, "asset-clip", 'name="v"');
+    expect(assetClip).toContain('start="9000/6000s"');
+    expect(assetClip).toContain('duration="3000/3000s"');
+    const timeMap = xml.slice(
+      xml.indexOf("<timeMap"),
+      xml.indexOf("</timeMap>")
+    );
+    expect(element(timeMap, "timeMap", "")).toContain('preservesPitch="0"');
+    expect(timeMap).toContain('<timept interp="linear" time="0s" value="0s"/>');
+    expect(timeMap).toContain(
+      '<timept interp="linear" time="30000/6000s" value="30000/3000s"/>'
+    );
+    expect(xml.indexOf("<timeMap")).toBeGreaterThan(xml.indexOf(assetClip));
+  });
+
+  it("does not retime a clip at normal speed", () => {
+    expect(build([clip]).xml).not.toContain("timeMap");
+  });
+
+  it("holds the last frame of a slow clip at the end of its trim", () => {
+    const collage = {
+      ...makeSlide("collage", ["v", "p"], "split-horizontal"),
+      duration: 300,
+    };
+    collage.slotCrops![0] = {
+      ...collage.slotCrops![0],
+      speed: 0.5,
+      trimEnd: 60,
+      trimStart: 0,
+    };
+    const { mediaFiles, xml } = build([collage]);
+    expect(element(xml, "asset-clip", 'name="v"')).toContain(
+      'duration="12000/3000s"'
+    );
+    const end = mediaFiles.find((media) => media.fileName === "v-end.jpg");
+    expect(end?.frameTime).toBeCloseTo(2 - 0.5 / 30);
+  });
+
   it("crops the clip to its slot inside a nested clip the size of the slot", () => {
     const collage = makeSlide("collage", ["v", "p"], "split-horizontal");
     const { xml } = build([collage]);

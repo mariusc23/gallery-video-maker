@@ -78,6 +78,26 @@ describe("collectAudioSegments", () => {
     ]);
   });
 
+  it("plays a clip's sound for its length on the timeline at its speed", () => {
+    const crop = { objectFit: "cover" as const, offsetX: 0, offsetY: 0 };
+    const fast = { ...makeSlide("a", ["v"]), duration: 30 };
+    fast.slotCrops = [{ ...crop, speed: 2, trimEnd: 120, trimStart: 60 }];
+    const slow = makeSlide("b", ["v", "p"], "split-horizontal");
+    slow.slotCrops = [{ ...crop, speed: 0.5, trimEnd: 120, trimStart: 60 }];
+    const segments = collectAudioSegments([fast, slow], photos, 30);
+    expect(
+      segments.map(({ duration, sourceStart, speed, timelineStart }) => ({
+        duration,
+        sourceStart,
+        speed,
+        timelineStart,
+      }))
+    ).toEqual([
+      { duration: 1, sourceStart: 2.5, speed: 2, timelineStart: 0 },
+      { duration: 3, sourceStart: 2.5, speed: 0.5, timelineStart: 1 },
+    ]);
+  });
+
   it("skips muted clips and clips without sound", () => {
     const muted = makeSlide("a", ["v"]);
     muted.slotCrops = [

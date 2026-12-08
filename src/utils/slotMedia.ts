@@ -51,6 +51,7 @@ export function withMediaInSlot(
     motion,
     muted: undefined,
     scale: undefined,
+    speed: undefined,
     trimEnd: undefined,
     trimStart: undefined,
   });

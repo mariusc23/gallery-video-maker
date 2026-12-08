@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { makePhoto, makeSlide, makeVideo } from "@/test/fixtures";
 
-import { recordChange, redo, replaceDocument, undo } from "./history";
+import {
+  recordChange,
+  redo,
+  replaceDocument,
+  undo,
+  useHistoryStore,
+} from "./history";
 import { useGalleryStore } from "./useGalleryStore";
 
 const gallery = () => useGalleryStore.getState();
@@ -80,5 +86,57 @@ describe("clip slides", () => {
       ["single", ["p2"]],
     ]);
     expect(created[1].duration).toBe(120);
+  });
+
+  it("follow the speed in one undo step with a clear label", () => {
+    recordChange("Set clip speed to 2×", () =>
+      gallery().updateSlotCrop("clip", 0, { speed: 2 })
+    );
+    expect(slide("clip").duration).toBe(60);
+    expect(useHistoryStore.getState().undoLabel).toBe("Set clip speed to 2×");
+    undo();
+    expect(slide("clip").duration).toBe(120);
+    expect(slide("clip").slotCrops?.[0].speed).toBeUndefined();
+    redo();
+    expect(slide("clip").duration).toBe(60);
+  });
+
+  it("keep the trim when the speed changes", () => {
+    gallery().updateSlotCrop("clip", 0, { trimEnd: 90, trimStart: 30 });
+    gallery().updateSlotCrop("clip", 0, { speed: 0.5 });
+    expect(slide("clip").duration).toBe(120);
+    expect(slide("clip").slotCrops?.[0]).toMatchObject({
+      trimEnd: 90,
+      trimStart: 30,
+    });
+  });
+
+  it("keep the length of a collage when a clip in it changes speed", () => {
+    gallery().updateSlotCrop("collage", 0, { speed: 4 });
+    expect(slide("collage").duration).toBe(90);
+  });
+
+  it("go back to normal speed when other media replaces the clip", () => {
+    gallery().updateSlotCrop("clip", 0, { speed: 2 });
+    gallery().placeMediaInSlot("clip", 0, "v2");
+    expect(slide("clip").slotCrops?.[0].speed).toBeUndefined();
+    expect(slide("clip").duration).toBe(300);
+  });
+
+  it("get a valid speed when a document loads", () => {
+    const loaded = makeSlide("loaded", ["v1"]);
+    loaded.slotCrops = [
+      { objectFit: "cover", offsetX: 0, offsetY: 0, speed: Number.NaN },
+    ];
+    const fast = makeSlide("fast", ["v1"]);
+    fast.slotCrops = [{ objectFit: "cover", offsetX: 0, offsetY: 0, speed: 3 }];
+    replaceDocument({
+      photos: { v1: makeVideo("v1", 4) },
+      slides: [loaded, fast],
+    });
+    expect(slide("loaded").slotCrops?.[0].speed).toBeUndefined();
+    expect(slide("loaded").duration).toBe(120);
+    expect(slide("fast").slotCrops?.[0].speed).toBe(4);
+    expect(slide("fast").duration).toBe(30);
   });
 });

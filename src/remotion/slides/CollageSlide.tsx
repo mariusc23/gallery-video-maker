@@ -11,7 +11,7 @@ import type { Photo, Slide, SlotCropConfig } from "@/types";
 
 import { COLLAGE_LAYOUTS } from "@/data/layouts";
 import { useGalleryStore } from "@/store/useGalleryStore";
-import { clipRange, isVideo } from "@/utils/clipTiming";
+import { clipLength, clipRange, isVideo } from "@/utils/clipTiming";
 import { getSlotCropConfig } from "@/utils/cropUtils";
 import { needsBackdrop } from "@/utils/drawBackdrop";
 import { slideBackground } from "@/utils/drawCaption";
@@ -147,12 +147,14 @@ interface ClipViewProps {
 const ClipView: React.FC<ClipViewProps> = ({ crop, photo, style }) => {
   const frame = useCurrentFrame();
   const range = clipRange(photo, crop);
-  const length = range.end - range.start;
+  const length = clipLength(range);
 
   return (
     <Freeze active={frame >= length} frame={length - 1}>
       <Html5Video
         muted={crop.muted || !photo.video?.hasAudio}
+        playbackRate={range.speed}
+        preservePitch={false}
         src={photo.url}
         style={style}
         trimBefore={range.start}

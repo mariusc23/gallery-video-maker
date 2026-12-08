@@ -6,18 +6,23 @@ import type { Photo, SlotCropConfig } from "@/types";
 import { slideStartFrame } from "@/app/slideNavigation";
 import { pausePlayer, seekPlayer } from "@/components/Preview/playerBridge";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Slider } from "@/components/ui/slider";
 import { beginPointerGesture, recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import {
   BASE_FPS,
   clipFrameCount,
+  clipLength,
   clipRange,
   formatClipTime,
   MIN_TRIM_FRAMES,
+  storedSpeed,
   type TrimPoint,
   trimPointOffset,
 } from "@/utils/clipTiming";
+
+import { CLIP_SPEED_OPTIONS, speedLabel } from "./clipSpeedOptions";
 
 interface ClipControlsProps {
   crop: SlotCropConfig;
@@ -71,6 +76,14 @@ export function ClipControls({
     pausePlayer();
   };
 
+  const handleSpeed = (value: string) => {
+    const speed = Number(value);
+    if (speed === range.speed) return;
+    recordChange(`Set clip speed to ${speedLabel(speed)}`, () =>
+      updateSlotCrop(slideId, slotIndex, { speed: storedSpeed(speed) })
+    );
+  };
+
   const handleToggleMute = () =>
     recordChange(crop.muted ? "Unmute clip" : "Mute clip", () =>
       updateSlotCrop(slideId, slotIndex, { muted: !crop.muted })
@@ -82,7 +95,7 @@ export function ClipControls({
         <span className="font-medium">Trim</span>
         <span className="text-muted-foreground tabular-nums">
           {formatClipTime(range.start)}–{formatClipTime(range.end)} ·{" "}
-          {((range.end - range.start) / BASE_FPS).toFixed(1)}s
+          {(clipLength(range) / BASE_FPS).toFixed(1)}s
         </span>
       </div>
       <Slider
@@ -98,6 +111,12 @@ export function ClipControls({
         onValueChange={handleTrim}
         step={1}
         value={[range.start, range.end]}
+      />
+      <SegmentedControl
+        aria-label="Clip speed"
+        onChange={handleSpeed}
+        options={CLIP_SPEED_OPTIONS}
+        value={String(range.speed)}
       />
       {hasAudio && (
         <Button

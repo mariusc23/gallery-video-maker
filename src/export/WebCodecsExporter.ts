@@ -15,7 +15,12 @@ import {
 import type { CollageLayout, Photo, Slide } from "@/types";
 
 import { beatPulseScale, sortedTimelineBeats } from "@/audio/beatPulse";
-import { clipRange, clipSecondsAt, isVideo } from "@/utils/clipTiming";
+import {
+  clipPlayFrames,
+  clipRange,
+  clipSecondsAt,
+  isVideo,
+} from "@/utils/clipTiming";
 
 import type { ExportOptions, ExportProgress } from "./types";
 
@@ -179,7 +184,7 @@ export class WebCodecsExporter {
         const range = clipRange(photo, slide.slotCrops?.[slotIndex]);
         const count = Math.min(
           frameLayout[slideIndex].frames,
-          Math.ceil(((range.end - range.start) * fps) / 30)
+          clipPlayFrames(range, fps)
         );
         const timestamps = Array.from(
           { length: count },
