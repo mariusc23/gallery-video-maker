@@ -5,6 +5,7 @@ import { memo } from "react";
 
 import type { Photo, Slide } from "@/types";
 
+import { transitionLabel } from "@/components/Editor/transitions";
 import { COLLAGE_LAYOUTS } from "@/data/layouts";
 import { cn } from "@/lib/utils";
 
@@ -127,7 +128,7 @@ export const SlideBlock = memo(function SlideBlock({
               "repeating-linear-gradient(135deg, rgba(255,255,255,0.45) 0 3px, transparent 3px 7px)",
             width: transitionWidth,
           }}
-          title={`${slide.transition.type} transition`}
+          title={`${transitionLabel(slide.transition.type)} transition`}
         />
       )}
 

@@ -7,5 +7,13 @@ export const TRANSITION_TYPES: { label: string; value: TransitionType }[] = [
   { label: "Zoom", value: "zoom" },
   { label: "Rotate", value: "rotate" },
   { label: "Blur", value: "blur" },
-  { label: "Ken Burns", value: "kenBurns" },
+  // Saved projects and autosaves keep the value "kenBurns". Do not change
+  // the value, because these projects must continue to open.
+  { label: "Gentle zoom", value: "kenBurns" },
 ];
+
+export function transitionLabel(type: TransitionType): string {
+  return (
+    TRANSITION_TYPES.find((option) => option.value === type)?.label ?? type
+  );
+}

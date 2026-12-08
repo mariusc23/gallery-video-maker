@@ -116,7 +116,6 @@ const transitions: Record<TransitionType, TransitionFunction> = {
     renderer,
     width,
   }) => {
-    // Ken Burns: slow zoom crossfade
     const outgoingCanvas = renderer.renderSlideToCanvas(
       outgoingSlide,
       layouts,
