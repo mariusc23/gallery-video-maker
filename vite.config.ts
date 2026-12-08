@@ -70,6 +70,7 @@ export default defineConfig({
       workbox: {
         globIgnores: [
           "**/blaze_face_short_range-*",
+          "**/heifDecode.worker-*.js",
           "**/places-*.js",
           "**/vision_wasm_internal-*",
         ],
@@ -82,9 +83,19 @@ export default defineConfig({
               cacheableResponse: { statuses: [200] },
               cacheName: "lazy-assets",
               expiration: { maxAgeSeconds: 60 * 60 * 24 * 365, maxEntries: 8 },
+              plugins: [
+                {
+                  // The SPA fallback can answer a missing asset with the
+                  // app page. Do not keep that page as the asset.
+                  cacheWillUpdate: async ({ response }) =>
+                    response.headers.get("content-type")?.includes("text/html")
+                      ? null
+                      : response,
+                },
+              ],
             },
             urlPattern:
-              /\/assets\/(blaze_face_short_range|places|vision_wasm_internal)-[\w-]+\.(js|tflite|wasm)$/,
+              /\/assets\/(blaze_face_short_range|heifDecode\.worker|places|vision_wasm_internal)-[\w-]+\.(js|tflite|wasm)$/,
           },
         ],
       },
