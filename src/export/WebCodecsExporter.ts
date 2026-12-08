@@ -1,6 +1,7 @@
 import {
-  AudioBufferSource,
   type AudioCodec,
+  AudioSample,
+  AudioSampleSource,
   BufferTarget,
   CanvasSource,
   getFirstEncodableAudioCodec,
@@ -23,17 +24,22 @@ import {
   isVideo,
 } from "@/utils/clipTiming";
 
+import type { RenderSurface } from "./renderSurface";
 import type { ExportOptions, ExportProgress } from "./types";
 
 import {
-  AudioMixer,
   MIX_CHANNELS,
   MIX_SAMPLE_RATE,
+  type MixMusic,
   musicForExport,
 } from "./audioMix";
 import { CanvasRenderer } from "./CanvasRenderer";
 import { ClipReader } from "./clipReader";
-import { collectAudioSegments, slideFrameLayout } from "./exportTimeline";
+import {
+  type AudioSegment,
+  collectAudioSegments,
+  slideFrameLayout,
+} from "./exportTimeline";
 import { type FileStream, openFileStream, type SavedFile } from "./fileStream";
 import { renderTransitionFrame } from "./transitions";
 import { AUDIO_BITRATE, exportConfig } from "./types";
@@ -43,6 +49,19 @@ const PROGRESS_INTERVAL_MS = 100;
 // Opus packets are 20 ms and AAC packets hold 1024 samples. The bound for the
 // space that a fast-start MP4 keeps for its index uses 10 ms, to be safe.
 const SHORTEST_AUDIO_PACKET_SAMPLES = MIX_SAMPLE_RATE / 100;
+
+// The export runs in a worker, which has no document and no
+// OfflineAudioContext. The caller gives the canvases and the audio mix.
+export interface ExportEnvironment {
+  mixer(segments: AudioSegment[], music: MixMusic): PcmMixer;
+  surface: RenderSurface;
+}
+
+// Mixes MIX_CHANNELS channels at MIX_SAMPLE_RATE into one f32-planar array.
+export interface PcmMixer {
+  close(): void;
+  mix(startSample: number, length: number): Promise<Float32Array<ArrayBuffer>>;
+}
 
 export interface VideoContainer {
   codec: VideoCodec;
@@ -54,20 +73,19 @@ type SlideReaders = Map<number, ClipReader>;
 export class WebCodecsExporter {
   private cancelled = false;
   private container: VideoContainer;
+  private environment: ExportEnvironment;
   private file: FileStream | null = null;
   private options: ExportOptions;
   private output: null | Output = null;
 
-  constructor(options: ExportOptions, container: VideoContainer) {
+  constructor(
+    options: ExportOptions,
+    container: VideoContainer,
+    environment: ExportEnvironment
+  ) {
     this.options = options;
     this.container = container;
-  }
-
-  static async create(
-    options: ExportOptions
-  ): Promise<null | WebCodecsExporter> {
-    const container = await probeVideoContainer(options);
-    return container ? new WebCodecsExporter(options, container) : null;
+    this.environment = environment;
   }
 
   cancel(): void {
@@ -131,7 +149,12 @@ export class WebCodecsExporter {
       totalFrames,
     });
 
-    const renderer = new CanvasRenderer(width, height, this.options.settings);
+    const renderer = new CanvasRenderer(
+      width,
+      height,
+      this.options.settings,
+      this.environment.surface
+    );
     await renderer.preloadImages(photos);
     this.throwIfCancelled();
 
@@ -170,7 +193,7 @@ export class WebCodecsExporter {
         ? await this.findAudioCodec()
         : null;
     const audioSource = audioCodec
-      ? new AudioBufferSource({ bitrate: AUDIO_BITRATE, codec: audioCodec })
+      ? new AudioSampleSource({ bitrate: AUDIO_BITRATE, codec: audioCodec })
       : null;
     const totalSamples = Math.round((totalFrames / fps) * MIX_SAMPLE_RATE);
     if (audioSource) {
@@ -179,7 +202,9 @@ export class WebCodecsExporter {
           Math.ceil(totalSamples / SHORTEST_AUDIO_PACKET_SAMPLES) + 16,
       });
     }
-    const mixer = audioSource ? new AudioMixer(audioSegments, music) : null;
+    const mixer = audioSource
+      ? this.environment.mixer(audioSegments, music)
+      : null;
     let mixedSamples = 0;
     const addAudioUntil = async (sample: number) => {
       if (!mixer || !audioSource) return;
@@ -188,7 +213,15 @@ export class WebCodecsExporter {
           AUDIO_WINDOW_SAMPLES,
           totalSamples - mixedSamples
         );
-        await audioSource.add(await mixer.mix(mixedSamples, length));
+        const sample = new AudioSample({
+          data: await mixer.mix(mixedSamples, length),
+          format: "f32-planar",
+          numberOfChannels: MIX_CHANNELS,
+          sampleRate: MIX_SAMPLE_RATE,
+          timestamp: mixedSamples / MIX_SAMPLE_RATE,
+        });
+        await audioSource.add(sample);
+        sample.close();
         mixedSamples += length;
       }
     };

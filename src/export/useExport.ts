@@ -12,6 +12,7 @@ import type {
   ExportProgress,
   ExportResolution,
 } from "./types";
+import type { VideoContainer } from "./WebCodecsExporter";
 
 import {
   notifyExportFinished,
@@ -20,7 +21,7 @@ import {
 import { exportFileName } from "./exportSummary";
 import { FcpxmlExporter } from "./fcpxml/FcpxmlExporter";
 import { VideoExporter } from "./VideoExporter";
-import { type VideoContainer, WebCodecsExporter } from "./WebCodecsExporter";
+import { WorkerExporter } from "./WorkerExporter";
 
 export interface ExportResult {
   fileName: string;
@@ -39,7 +40,7 @@ export function useExport() {
   const [progress, setProgress] = useState<ExportProgress | null>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
   const exporterRef = useRef<
-    FcpxmlExporter | null | VideoExporter | WebCodecsExporter
+    FcpxmlExporter | null | VideoExporter | WorkerExporter
   >(null);
 
   const slides = useGalleryStore((state) => state.slides);
@@ -108,7 +109,7 @@ export function useExport() {
         exporterRef.current = exporter;
 
         const output =
-          exporter instanceof WebCodecsExporter
+          exporter instanceof WorkerExporter
             ? await exporter.export(
                 slides,
                 photos,
@@ -197,13 +198,11 @@ export function useExport() {
 async function videoExporter(
   options: ExportOptions,
   video: undefined | VideoTarget
-): Promise<VideoExporter | WebCodecsExporter> {
+): Promise<VideoExporter | WorkerExporter> {
   if (!video) {
-    return (
-      (await WebCodecsExporter.create(options)) ?? new VideoExporter(options)
-    );
+    return (await WorkerExporter.create(options)) ?? new VideoExporter(options);
   }
   return video.container
-    ? new WebCodecsExporter(options, video.container)
+    ? new WorkerExporter(options, video.container)
     : new VideoExporter(options);
 }

@@ -2,11 +2,16 @@ import type { Backdrop, SlotCropConfig } from "@/types";
 
 import type { SlotBox } from "./slotBoxes";
 
+import {
+  type Canvas,
+  type Context2D,
+  context2d,
+  type CreateCanvas,
+  createDomCanvas,
+} from "./canvas";
 import { type Size, viewportRect } from "./framing";
 
 export type BackdropSource = CanvasImageSource & Size;
-
-type Context2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 const BACKDROP_DIM = "rgba(0, 0, 0, 0.3)";
 // The photo is drawn small and then scaled up, so that the blur costs little
@@ -32,22 +37,24 @@ export function needsBackdrop(
 }
 
 // A blurred and darkened cover crop of the photo, at the size of the slot.
-export function renderBackdrop(
+export function renderBackdrop<C extends Canvas = HTMLCanvasElement>(
   source: BackdropSource,
-  size: Size
-): HTMLCanvasElement {
+  size: Size,
+  createCanvas = createDomCanvas as CreateCanvas<C>
+): C {
   const width = Math.max(1, Math.round(size.width));
   const height = Math.max(1, Math.round(size.height));
-  const small = document.createElement("canvas");
-  small.width = Math.max(1, Math.round(width / DOWNSCALE));
-  small.height = Math.max(1, Math.round(height / DOWNSCALE));
+  const small = createCanvas(
+    Math.max(1, Math.round(width / DOWNSCALE)),
+    Math.max(1, Math.round(height / DOWNSCALE))
+  );
   const view = viewportRect(
     "cover",
     { offsetX: 0, offsetY: 0, scale: 1 },
     source,
     size
   );
-  const smallCtx = small.getContext("2d")!;
+  const smallCtx = context2d(small);
   smallCtx.imageSmoothingQuality = "high";
   smallCtx.drawImage(
     source,
@@ -61,10 +68,8 @@ export function renderBackdrop(
     small.height
   );
 
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d")!;
+  const canvas = createCanvas(width, height);
+  const ctx = context2d(canvas);
   const blur = Math.max(width, height) / 60;
   ctx.imageSmoothingQuality = "high";
   ctx.filter = `blur(${blur}px)`;

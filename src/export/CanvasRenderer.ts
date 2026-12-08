@@ -7,6 +7,7 @@ import type {
 } from "@/types";
 
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_SLOT_CROP } from "@/types";
+import { type Canvas, type Context2D, context2d } from "@/utils/canvas";
 import { clipToBox, needsBackdrop, renderBackdrop } from "@/utils/drawBackdrop";
 import {
   drawSlideCaption,
@@ -21,8 +22,13 @@ import {
 } from "@/utils/framing";
 import { slotBoxes, type SlotLook } from "@/utils/slotBoxes";
 
-export type FrameSource =
-  HTMLCanvasElement | HTMLImageElement | OffscreenCanvas;
+import {
+  domSurface,
+  type PhotoImage,
+  type RenderSurface,
+} from "./renderSurface";
+
+export type FrameSource = Canvas | PhotoImage;
 
 export type RenderLook = Pick<ProjectSettings, "backdrop"> &
   SlideLook &
@@ -38,27 +44,28 @@ export class CanvasRenderer {
   get backgroundColor(): string {
     return this.look.backgroundColor;
   }
-  private backdrops: Map<string, HTMLCanvasElement> = new Map();
-  private canvas: HTMLCanvasElement;
-  private ctx: CanvasRenderingContext2D;
+  private backdrops: Map<string, Canvas> = new Map();
+  private canvas: Canvas;
+  private ctx: Context2D;
   private height: number;
-  private imageCache: Map<string, HTMLImageElement> = new Map();
+  private imageCache: Map<string, PhotoImage> = new Map();
   private look: RenderLook;
-  private scratch: HTMLCanvasElement | null = null;
+  private scratch: Canvas | null = null;
   private slotSources: Map<string, FrameSource> = new Map();
+  private surface: RenderSurface;
 
   private width: number;
 
   constructor(
     width: number,
     height: number,
-    look: RenderLook = DEFAULT_PROJECT_SETTINGS
+    look: RenderLook = DEFAULT_PROJECT_SETTINGS,
+    surface: RenderSurface = domSurface
   ) {
     this.look = look;
-    this.canvas = document.createElement("canvas");
-    this.canvas.width = width;
-    this.canvas.height = height;
-    this.ctx = this.canvas.getContext("2d")!;
+    this.surface = surface;
+    this.canvas = surface.createCanvas(width, height);
+    this.ctx = context2d(this.canvas);
     this.width = width;
     this.height = height;
   }
@@ -68,11 +75,11 @@ export class CanvasRenderer {
     this.ctx.fillRect(0, 0, this.width, this.height);
   }
 
-  getCanvas(): HTMLCanvasElement {
+  getCanvas(): Canvas {
     return this.canvas;
   }
 
-  getContext(): CanvasRenderingContext2D {
+  getContext(): Context2D {
     return this.ctx;
   }
 
@@ -86,15 +93,7 @@ export class CanvasRenderer {
 
   async preloadImages(photos: Record<string, Photo>): Promise<void> {
     const loadPromises = Object.values(photos).map(async (photo) => {
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.src = photo.kind === "video" ? photo.thumbnail : photo.url;
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () =>
-          reject(new Error(`Failed to load image: ${photo.id}`));
-      });
-      this.imageCache.set(photo.id, img);
+      this.imageCache.set(photo.id, await this.surface.loadImage(photo));
     });
     await Promise.all(loadPromises);
   }
@@ -120,11 +119,9 @@ export class CanvasRenderer {
     slide: Slide,
     layouts: CollageLayout[],
     time: SlideTime
-  ): HTMLCanvasElement {
-    const tempCanvas = document.createElement("canvas");
-    tempCanvas.width = this.width;
-    tempCanvas.height = this.height;
-    this.drawSlide(tempCanvas.getContext("2d")!, slide, layouts, time);
+  ): Canvas {
+    const tempCanvas = this.surface.createCanvas(this.width, this.height);
+    this.drawSlide(context2d(tempCanvas), slide, layouts, time);
     return tempCanvas;
   }
 
@@ -135,12 +132,8 @@ export class CanvasRenderer {
   // Zooms the finished frame about its center, for the pulse on the beat.
   zoomFrame(scale: number): void {
     if (scale <= 1.0001) return;
-    if (!this.scratch) {
-      this.scratch = document.createElement("canvas");
-      this.scratch.width = this.width;
-      this.scratch.height = this.height;
-    }
-    this.scratch.getContext("2d")!.drawImage(this.canvas, 0, 0);
+    this.scratch ??= this.surface.createCanvas(this.width, this.height);
+    context2d(this.scratch).drawImage(this.canvas, 0, 0);
     this.ctx.drawImage(
       this.scratch,
       (-(scale - 1) * this.width) / 2,
@@ -150,22 +143,18 @@ export class CanvasRenderer {
     );
   }
 
-  private backdropFor(
-    slotKey: string,
-    image: HTMLImageElement,
-    rect: Rect
-  ): HTMLCanvasElement {
+  private backdropFor(slotKey: string, image: PhotoImage, rect: Rect): Canvas {
     const key = `${slotKey}:${Math.round(rect.width)}x${Math.round(rect.height)}`;
     let backdrop = this.backdrops.get(key);
     if (!backdrop) {
-      backdrop = renderBackdrop(image, rect);
+      backdrop = renderBackdrop(image, rect, this.surface.createCanvas);
       this.backdrops.set(key, backdrop);
     }
     return backdrop;
   }
 
   private drawSlide(
-    ctx: CanvasRenderingContext2D,
+    ctx: Context2D,
     slide: Slide,
     layouts: CollageLayout[],
     time: SlideTime
@@ -218,7 +207,7 @@ export class CanvasRenderer {
 }
 
 function drawWithCrop(
-  ctx: CanvasRenderingContext2D,
+  ctx: Context2D,
   source: FrameSource,
   target: Rect,
   cropConfig: SlotCropConfig,

@@ -1,9 +1,10 @@
 import type { CollageLayout, Slide, TransitionType } from "@/types";
+import type { Context2D } from "@/utils/canvas";
 
 import type { CanvasRenderer, SlideTime } from "./CanvasRenderer";
 
 export interface TransitionContext {
-  ctx: CanvasRenderingContext2D;
+  ctx: Context2D;
   height: number;
   incomingSlide: Slide;
   incomingTime: SlideTime;
