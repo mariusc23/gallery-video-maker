@@ -8,6 +8,7 @@ import {
   Mp4OutputFormat,
   Output,
   Quality,
+  StreamTarget,
   type VideoCodec,
   WebMOutputFormat,
 } from "mediabunny";
@@ -33,13 +34,17 @@ import {
 import { CanvasRenderer } from "./CanvasRenderer";
 import { ClipReader } from "./clipReader";
 import { collectAudioSegments, slideFrameLayout } from "./exportTimeline";
+import { type FileStream, openFileStream, type SavedFile } from "./fileStream";
 import { renderTransitionFrame } from "./transitions";
 import { AUDIO_BITRATE, exportConfig } from "./types";
 
 const AUDIO_WINDOW_SAMPLES = 20 * MIX_SAMPLE_RATE;
 const PROGRESS_INTERVAL_MS = 100;
+// Opus packets are 20 ms and AAC packets hold 1024 samples. The bound for the
+// space that a fast-start MP4 keeps for its index uses 10 ms, to be safe.
+const SHORTEST_AUDIO_PACKET_SAMPLES = MIX_SAMPLE_RATE / 100;
 
-interface Container {
+export interface VideoContainer {
   codec: VideoCodec;
   format: "mp4" | "webm";
 }
@@ -48,11 +53,12 @@ type SlideReaders = Map<number, ClipReader>;
 
 export class WebCodecsExporter {
   private cancelled = false;
-  private container: Container;
+  private container: VideoContainer;
+  private file: FileStream | null = null;
   private options: ExportOptions;
   private output: null | Output = null;
 
-  private constructor(options: ExportOptions, container: Container) {
+  constructor(options: ExportOptions, container: VideoContainer) {
     this.options = options;
     this.container = container;
   }
@@ -60,39 +66,58 @@ export class WebCodecsExporter {
   static async create(
     options: ExportOptions
   ): Promise<null | WebCodecsExporter> {
-    if (typeof VideoEncoder === "undefined") return null;
-    const { bitrate, height, width } = exportConfig(options);
-    const query = {
-      frameRate: options.fps,
-      height,
-      quality: new Quality({ bitrate }),
-      width,
-    };
-    const mp4Codec = await getFirstEncodableVideoCodec(["avc"], query);
-    if (mp4Codec) {
-      return new WebCodecsExporter(options, { codec: mp4Codec, format: "mp4" });
-    }
-    const webmCodec = await getFirstEncodableVideoCodec(["vp9", "vp8"], query);
-    if (webmCodec) {
-      return new WebCodecsExporter(options, {
-        codec: webmCodec,
-        format: "webm",
-      });
-    }
-    return null;
+    const container = await probeVideoContainer(options);
+    return container ? new WebCodecsExporter(options, container) : null;
   }
 
   cancel(): void {
     this.cancelled = true;
+    this.file?.discard();
     void this.output?.cancel();
   }
 
+  // With a destination, the file streams to disk and only its size returns.
   async export(
     slides: Slide[],
     photos: Record<string, Photo>,
     layouts: CollageLayout[],
-    onProgress: (progress: ExportProgress) => void
-  ): Promise<Blob> {
+    onProgress: (progress: ExportProgress) => void,
+    destination?: FileSystemFileHandle
+  ): Promise<Blob | SavedFile> {
+    try {
+      return await this.write(slides, photos, layouts, onProgress, destination);
+    } catch (error) {
+      this.file?.discard();
+      await this.output?.cancel();
+      throw error;
+    }
+  }
+
+  private async findAudioCodec(): Promise<AudioCodec | null> {
+    const candidates: AudioCodec[] =
+      this.container.format === "mp4" ? ["aac", "opus"] : ["opus", "vorbis"];
+    const codec = await getFirstEncodableAudioCodec(candidates, {
+      bitrate: AUDIO_BITRATE,
+      numberOfChannels: MIX_CHANNELS,
+      sampleRate: MIX_SAMPLE_RATE,
+    });
+    if (!codec) {
+      console.warn("No audio encoder is available, so the export is silent");
+    }
+    return codec;
+  }
+
+  private throwIfCancelled(): void {
+    if (this.cancelled) throw new Error("Export cancelled");
+  }
+
+  private async write(
+    slides: Slide[],
+    photos: Record<string, Photo>,
+    layouts: CollageLayout[],
+    onProgress: (progress: ExportProgress) => void,
+    destination: FileSystemFileHandle | undefined
+  ): Promise<Blob | SavedFile> {
     const { fps } = this.options;
     const { bitrate, height, width } = exportConfig(this.options);
     const frameLayout = slideFrameLayout(slides, fps);
@@ -110,11 +135,17 @@ export class WebCodecsExporter {
     await renderer.preloadImages(photos);
     this.throwIfCancelled();
 
-    const target = new BufferTarget();
+    this.file = destination ? await openFileStream(destination) : null;
+    this.throwIfCancelled();
+    const buffer = this.file ? null : new BufferTarget();
+    const target =
+      buffer ?? new StreamTarget(this.file!.stream, { chunked: true });
     const output = new Output({
       format:
         this.container.format === "mp4"
-          ? new Mp4OutputFormat({ fastStart: "in-memory" })
+          ? new Mp4OutputFormat({
+              fastStart: this.file ? "reserve" : "in-memory",
+            })
           : new WebMOutputFormat(),
       target,
     });
@@ -123,7 +154,10 @@ export class WebCodecsExporter {
       codec: this.container.codec,
       quality: new Quality({ bitrate }),
     });
-    output.addVideoTrack(videoSource, { frameRate: fps });
+    output.addVideoTrack(videoSource, {
+      frameRate: fps,
+      maximumPacketCount: totalFrames,
+    });
 
     const audioSegments = collectAudioSegments(slides, photos, fps);
     const music = musicForExport(
@@ -138,9 +172,14 @@ export class WebCodecsExporter {
     const audioSource = audioCodec
       ? new AudioBufferSource({ bitrate: AUDIO_BITRATE, codec: audioCodec })
       : null;
-    if (audioSource) output.addAudioTrack(audioSource);
-    const mixer = audioSource ? new AudioMixer(audioSegments, music) : null;
     const totalSamples = Math.round((totalFrames / fps) * MIX_SAMPLE_RATE);
+    if (audioSource) {
+      output.addAudioTrack(audioSource, {
+        maximumPacketCount:
+          Math.ceil(totalSamples / SHORTEST_AUDIO_PACKET_SAMPLES) + 16,
+      });
+    }
+    const mixer = audioSource ? new AudioMixer(audioSegments, music) : null;
     let mixedSamples = 0;
     const addAudioUntil = async (sample: number) => {
       if (!mixer || !audioSource) return;
@@ -280,6 +319,11 @@ export class WebCodecsExporter {
     await output.finalize();
     this.throwIfCancelled();
 
+    const result = buffer
+      ? new Blob([buffer.buffer!], {
+          type: this.container.format === "mp4" ? "video/mp4" : "video/webm",
+        })
+      : { name: destination!.name, size: (await destination!.getFile()).size };
     onProgress({
       currentFrame: totalFrames,
       estimatedTimeRemaining: null,
@@ -287,28 +331,26 @@ export class WebCodecsExporter {
       status: "complete",
       totalFrames,
     });
-    return new Blob([target.buffer!], {
-      type: this.container.format === "mp4" ? "video/mp4" : "video/webm",
-    });
+    return result;
   }
+}
 
-  private async findAudioCodec(): Promise<AudioCodec | null> {
-    const candidates: AudioCodec[] =
-      this.container.format === "mp4" ? ["aac", "opus"] : ["opus", "vorbis"];
-    const codec = await getFirstEncodableAudioCodec(candidates, {
-      bitrate: AUDIO_BITRATE,
-      numberOfChannels: MIX_CHANNELS,
-      sampleRate: MIX_SAMPLE_RATE,
-    });
-    if (!codec) {
-      console.warn("No audio encoder is available, so the export is silent");
-    }
-    return codec;
-  }
-
-  private throwIfCancelled(): void {
-    if (this.cancelled) throw new Error("Export cancelled");
-  }
+export async function probeVideoContainer(
+  options: ExportOptions
+): Promise<null | VideoContainer> {
+  if (typeof VideoEncoder === "undefined") return null;
+  const { bitrate, height, width } = exportConfig(options);
+  const query = {
+    frameRate: options.fps,
+    height,
+    quality: new Quality({ bitrate }),
+    width,
+  };
+  const mp4Codec = await getFirstEncodableVideoCodec(["avc"], query);
+  if (mp4Codec) return { codec: mp4Codec, format: "mp4" };
+  const webmCodec = await getFirstEncodableVideoCodec(["vp9", "vp8"], query);
+  if (webmCodec) return { codec: webmCodec, format: "webm" };
+  return null;
 }
 
 function reportRendering(

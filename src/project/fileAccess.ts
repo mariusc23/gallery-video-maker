@@ -7,6 +7,11 @@ const PROJECT_FILE_TYPES: FilePickerAcceptType[] = [
   },
 ];
 
+const VIDEO_FILE_TYPES: Record<"mp4" | "webm", FilePickerAcceptType> = {
+  mp4: { accept: { "video/mp4": [".mp4"] }, description: "MP4 video" },
+  webm: { accept: { "video/webm": [".webm"] }, description: "WebM video" },
+};
+
 export function downloadBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -54,11 +59,33 @@ export async function pickProjectToOpen(): Promise<FileSystemFileHandle | null> 
   }
 }
 
+// The picker needs the user activation of the click. Call this before the
+// first await in the click handler.
+export async function pickVideoSaveLocation(
+  suggestedName: string,
+  format: "mp4" | "webm"
+): Promise<FileSystemFileHandle | null> {
+  try {
+    return await window.showSaveFilePicker!({
+      id: "gallery-video",
+      suggestedName,
+      types: [VIDEO_FILE_TYPES[format]],
+    });
+  } catch (error) {
+    if (isAbort(error)) return null;
+    throw error;
+  }
+}
+
 export function supportsFilePickers(): boolean {
   return (
     typeof window.showSaveFilePicker === "function" &&
     typeof window.showOpenFilePicker === "function"
   );
+}
+
+export function supportsSavePicker(): boolean {
+  return typeof window.showSaveFilePicker === "function";
 }
 
 function isAbort(error: unknown): boolean {

@@ -20,11 +20,18 @@ import {
 import { exportFileName } from "./exportSummary";
 import { FcpxmlExporter } from "./fcpxml/FcpxmlExporter";
 import { VideoExporter } from "./VideoExporter";
-import { WebCodecsExporter } from "./WebCodecsExporter";
+import { type VideoContainer, WebCodecsExporter } from "./WebCodecsExporter";
 
 export interface ExportResult {
   fileName: string;
   size: number;
+}
+
+// What the dialog knew at the click. A null container means that WebCodecs
+// cannot encode, and a null location means that the file downloads.
+export interface VideoTarget {
+  container: null | VideoContainer;
+  location: null | Promise<FileSystemFileHandle | null>;
 }
 
 export function useExport() {
@@ -46,7 +53,8 @@ export function useExport() {
       resolution: ExportResolution,
       fps: ExportFps,
       extra: Pick<ExportOptions, "maxBitrate" | "omitFinalCutPulse"> = {},
-      name = ""
+      name = "",
+      video?: VideoTarget
     ) => {
       if (slides.length === 0) {
         console.error("No slides to export");
@@ -54,6 +62,16 @@ export function useExport() {
       }
 
       if (format === "video") void requestExportNotifications();
+
+      let destination: FileSystemFileHandle | undefined;
+      if (video?.location) {
+        const picked = await video.location.catch((error: unknown) => {
+          console.warn("The save picker failed, so the video downloads", error);
+          return undefined;
+        });
+        if (picked === null) return;
+        destination = picked;
+      }
 
       const reportProgress = (next: ExportProgress) => {
         setProgress(next);
@@ -86,27 +104,38 @@ export function useExport() {
         const exporter =
           format === "fcpxml"
             ? new FcpxmlExporter(options)
-            : ((await WebCodecsExporter.create(options)) ??
-              new VideoExporter(options));
+            : await videoExporter(options, video);
         exporterRef.current = exporter;
 
-        const blob = await exporter.export(
-          slides,
-          photos,
-          COLLAGE_LAYOUTS,
-          reportProgress
-        );
+        const output =
+          exporter instanceof WebCodecsExporter
+            ? await exporter.export(
+                slides,
+                photos,
+                COLLAGE_LAYOUTS,
+                reportProgress,
+                destination
+              )
+            : await exporter.export(
+                slides,
+                photos,
+                COLLAGE_LAYOUTS,
+                reportProgress
+              );
 
-        const extension =
-          format === "fcpxml"
-            ? "fcpxmld.zip"
-            : blob.type.includes("mp4")
-              ? "mp4"
-              : "webm";
-
-        const fileName = exportFileName(name, extension);
-        downloadBlob(blob, fileName);
-        setResult({ fileName, size: blob.size });
+        if (output instanceof Blob) {
+          const extension =
+            format === "fcpxml"
+              ? "fcpxmld.zip"
+              : output.type.includes("mp4")
+                ? "mp4"
+                : "webm";
+          const fileName = exportFileName(name, extension);
+          downloadBlob(output, fileName);
+          setResult({ fileName, size: output.size });
+        } else {
+          setResult({ fileName: output.name, size: output.size });
+        }
         notifyExportFinished({
           body:
             format === "fcpxml"
@@ -163,4 +192,18 @@ export function useExport() {
     result,
     startExport,
   };
+}
+
+async function videoExporter(
+  options: ExportOptions,
+  video: undefined | VideoTarget
+): Promise<VideoExporter | WebCodecsExporter> {
+  if (!video) {
+    return (
+      (await WebCodecsExporter.create(options)) ?? new VideoExporter(options)
+    );
+  }
+  return video.container
+    ? new WebCodecsExporter(options, video.container)
+    : new VideoExporter(options);
 }

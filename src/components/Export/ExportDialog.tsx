@@ -34,6 +34,7 @@ import {
 import { aspectLabel } from "@/data/aspectRatios";
 import {
   defaultExportName,
+  exportFileName,
   formatBytes,
   formatDuration,
   projectMediaBytes,
@@ -52,7 +53,12 @@ import {
   resolutionFor,
 } from "@/export/types";
 import { useExport } from "@/export/useExport";
+import { useVideoContainer } from "@/export/useVideoContainer";
 import { useDocumentStore } from "@/project/documentStore";
+import {
+  pickVideoSaveLocation,
+  supportsSavePicker,
+} from "@/project/fileAccess";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 import { ExportProgress } from "./ExportProgress";
@@ -125,10 +131,38 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
           )
         )}`
   );
-  const extension = format === "fcpxml" ? ".fcpxmld.zip" : ".mp4";
+  const container = useVideoContainer(
+    open && format === "video"
+      ? {
+          aspectRatio,
+          fps: chosenFps,
+          maxBitrate: check?.maxBitrate,
+          resolution: chosenResolution,
+        }
+      : null
+  );
+  const extension =
+    format === "fcpxml"
+      ? ".fcpxmld.zip"
+      : container?.format === "webm"
+        ? ".webm"
+        : ".mp4";
 
   const handleExport = () => {
-    startExport(
+    const video =
+      format === "video" && container !== undefined
+        ? {
+            container,
+            location:
+              container && supportsSavePicker()
+                ? pickVideoSaveLocation(
+                    exportFileName(name, container.format),
+                    container.format
+                  )
+                : null,
+          }
+        : undefined;
+    void startExport(
       format,
       chosenResolution,
       chosenFps,
@@ -136,7 +170,8 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
         maxBitrate: check?.maxBitrate,
         omitFinalCutPulse: !includePulse,
       },
-      name
+      name,
+      video
     );
   };
 
