@@ -27,6 +27,8 @@ export default defineConfig({
           {
             accept: {
               "image/gif": [".gif"],
+              "image/heic": [".heic"],
+              "image/heif": [".heif"],
               "image/jpeg": [".jpg", ".jpeg"],
               "image/png": [".png"],
               "image/webp": [".webp"],

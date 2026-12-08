@@ -4,6 +4,7 @@ import type { Photo } from "@/types";
 
 import { replaceDocument } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
+import { createPhotoFromFile } from "@/utils/photoUtils";
 
 import { importFiles } from "./importFiles";
 import { useWorkspace } from "./workspace";
@@ -55,5 +56,12 @@ describe("importFiles", () => {
       "broken.png",
     ]);
     expect(Object.keys(useGalleryStore.getState().photos)).toEqual(["a.jpg"]);
+  });
+
+  it("imports HEIC photos that have no MIME type", async () => {
+    const photo = new File(["h"], "IMG_0001.HEIC", { type: "" });
+    await importFiles([photo]);
+    expect(createPhotoFromFile).toHaveBeenCalledWith(photo);
+    expect(useWorkspace.getState().importFailures).toEqual([]);
   });
 });

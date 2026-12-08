@@ -2,15 +2,16 @@ export type PreviewImageReply =
   { blob: Blob; id: number } | { error: string; id: number };
 
 export interface PreviewImageRequest {
-  file: Blob;
   height: number;
   id: number;
+  url: string;
   width: number;
 }
 
 self.onmessage = async (event: MessageEvent<PreviewImageRequest>) => {
-  const { file, height, id, width } = event.data;
+  const { height, id, url, width } = event.data;
   try {
+    const file = await (await fetch(url)).blob();
     const source = await createImageBitmap(file, {
       imageOrientation: "from-image",
     });

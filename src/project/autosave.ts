@@ -7,6 +7,7 @@ import {
   replaceDocument,
 } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
+import { createImageUrl } from "@/utils/heifImage";
 
 import type { SerializedAudioTrack, SerializedPhoto } from "./types";
 
@@ -200,7 +201,7 @@ async function restoreSession({ data, dir, id }: ClaimedSession) {
         ...restorePhotoMetadata(stored),
         file,
         thumbnail: stored.thumbnail,
-        url: URL.createObjectURL(file),
+        url: await createImageUrl(file),
       };
     } catch (error) {
       console.warn(`Autosaved photo ${stored.id} is missing`, error);

@@ -130,9 +130,9 @@ function requestPreviewImage(photo: Photo, size: Size): void {
   });
   try {
     previewWorker().postMessage({
-      file: photo.file,
       height: size.height,
       id,
+      url: photo.url,
       width: size.width,
     } satisfies PreviewImageRequest);
   } catch (error) {

@@ -158,6 +158,13 @@ describe("project files", () => {
   it("abort the writable when a photo can not be read", async () => {
     const photo = photoWithBytes("v1", new Uint8Array(10));
     URL.revokeObjectURL(photo.url);
+    vi.spyOn(photo.file, "stream").mockReturnValue(
+      new ReadableStream({
+        pull(controller) {
+          controller.error(new Error("File moved"));
+        },
+      })
+    );
     const { writable } = fakeWritable();
 
     await expect(

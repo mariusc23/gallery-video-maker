@@ -220,8 +220,7 @@ async function readMedia(
   if (media.kind === "video")
     return readFinalCutClip(photo.file, media.fileName);
   if (media.crop) return cropToJpeg(photo.url, media.crop);
-  const response = await fetch(photo.url);
-  return new Uint8Array(await response.arrayBuffer());
+  return new Uint8Array(await photo.file.arrayBuffer());
 }
 
 function zipEntries(

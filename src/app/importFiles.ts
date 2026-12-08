@@ -4,7 +4,7 @@ import { isMediaFile } from "@/utils/videoUtils";
 
 import { openPanel, showNewMedia, useWorkspace } from "./workspace";
 
-export const MEDIA_FILE_ACCEPT = "image/*,video/*,.mov,.m4v,.mkv";
+export const MEDIA_FILE_ACCEPT = "image/*,video/*,.heic,.heif,.mov,.m4v,.mkv";
 
 export async function importFiles(files: File[]): Promise<void> {
   const media = files.filter(isMediaFile);

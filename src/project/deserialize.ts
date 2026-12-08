@@ -3,6 +3,7 @@ import { strFromU8, unzip } from "fflate";
 import type { GalleryDocument } from "@/store/history";
 import type { AudioTrack, Photo } from "@/types";
 
+import { createImageUrl } from "@/utils/heifImage";
 import { finiteOr, resolveSettings } from "@/utils/projectSettings";
 
 import type {
@@ -26,7 +27,7 @@ export async function deserializeProject(
   const arrayBuffer = await file.arrayBuffer();
 
   return new Promise((resolve, reject) => {
-    unzip(new Uint8Array(arrayBuffer), (err, files) => {
+    unzip(new Uint8Array(arrayBuffer), async (err, files) => {
       if (err) {
         reject(err);
         return;
@@ -52,7 +53,7 @@ export async function deserializeProject(
         // Reconstruct photos
         for (let i = 0; i < projectData.photos.length; i++) {
           const serializedPhoto = projectData.photos[i];
-          const photo = reconstructPhoto(serializedPhoto, files);
+          const photo = await reconstructPhoto(serializedPhoto, files);
           photos[photo.id] = photo;
 
           onProgress?.({
@@ -156,10 +157,10 @@ function reconstructAudioTrack(
   return restoreAudioTrack(serialized, file);
 }
 
-function reconstructPhoto(
+async function reconstructPhoto(
   serialized: SerializedPhoto,
   files: Record<string, Uint8Array>
-): Photo {
+): Promise<Photo> {
   // Find the photo file in the ZIP
   const photoKey = Object.keys(files).find(
     (key) =>
@@ -178,7 +179,7 @@ function reconstructPhoto(
       type: serialized.mimeType,
     }
   );
-  const url = URL.createObjectURL(photoFile);
+  const url = await createImageUrl(photoFile);
 
   // Get thumbnail
   const thumbKey = `photos/${serialized.id}.thumb`;

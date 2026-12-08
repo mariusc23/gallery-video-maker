@@ -4,6 +4,7 @@ import {
   type CaptureMetadata,
   captureMetadataFromTags,
 } from "./captureMetadata";
+import { isHeifFile } from "./heifImage";
 
 const VIDEO_EXTENSIONS = /\.(m4v|mkv|mov|mp4|webm)$/i;
 
@@ -16,7 +17,9 @@ export interface ProbedVideo {
 }
 
 export function isMediaFile(file: File): boolean {
-  return file.type.startsWith("image/") || isVideoFile(file);
+  return (
+    file.type.startsWith("image/") || isHeifFile(file) || isVideoFile(file)
+  );
 }
 
 export function isVideoFile(file: File): boolean {

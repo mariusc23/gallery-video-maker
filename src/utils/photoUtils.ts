@@ -1,6 +1,7 @@
 import type { Photo } from "@/types";
 
 import { readImageCaptureMetadata } from "./captureMetadata";
+import { createImageUrl } from "./heifImage";
 import { analyzeVisual, loadImage } from "./photoAnalysis";
 import { isVideoFile, probeVideo } from "./videoUtils";
 
@@ -30,7 +31,7 @@ export function revokePhotoUrls(photos: Photo[]): void {
 
 async function createImageFromFile(file: File): Promise<Photo> {
   const id = generateId();
-  const url = URL.createObjectURL(file);
+  const url = await createImageUrl(file);
 
   try {
     const [img, capture] = await Promise.all([

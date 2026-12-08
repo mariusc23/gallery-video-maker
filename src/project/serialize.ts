@@ -136,15 +136,6 @@ function getExtension(photo: Photo): string {
   );
 }
 
-async function openPhoto(photo: Photo): Promise<ReadableStream<Uint8Array>> {
-  // Read from the object URL: File.arrayBuffer() can expire.
-  const response = await fetch(photo.url);
-  if (!response.ok || !response.body) {
-    throw new Error(`Could not read ${photo.file.name || photo.id}`);
-  }
-  return response.body;
-}
-
 /**
  * fflate calls back synchronously and the sink writes asynchronously, so
  * writes go through a promise chain. The writer waits for the chain after
@@ -221,7 +212,7 @@ async function writeProjectZip(
   for (const photo of photos) {
     await addStored(
       `photos/${photo.id}${getExtension(photo)}`,
-      await openPhoto(photo)
+      photo.file.stream()
     );
     if (photo.thumbnail) {
       await addDeflated(`photos/${photo.id}.thumb`, photo.thumbnail);
