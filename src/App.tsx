@@ -22,6 +22,7 @@ import { resizePane, useWorkspace } from "@/app/workspace";
 import { MakeVideoDialog } from "@/components/Draft/MakeVideoDialog";
 import { Inspector } from "@/components/Editor/Inspector";
 import { DropOverlay } from "@/components/Layout/DropOverlay";
+import { ErrorBoundary } from "@/components/Layout/ErrorBoundary";
 import { ResizeHandle } from "@/components/Layout/ResizeHandle";
 import { SideRail } from "@/components/Layout/SideRail";
 import { MediaPanel } from "@/components/MediaLibrary/MediaPanel";
@@ -163,7 +164,13 @@ function App() {
               ref={panelRef}
               style={{ width: panelWidth }}
             >
-              <SidePanelContent />
+              <ErrorBoundary
+                className="flex-1"
+                name={`${panel} panel`}
+                resetKeys={[panel]}
+              >
+                <SidePanelContent />
+              </ErrorBoundary>
             </aside>
             <ResizeHandle
               label="Resize side panel"
@@ -176,12 +183,14 @@ function App() {
             />
           </>
         )}
-        <Stage
-          onMakeVideo={() => setIsMakeVideoOpen(true)}
-          onOpenProject={handleLoadProject}
-          onOpenRecent={handleOpenProjectFile}
-        />
-        <Inspector />
+        <ErrorBoundary className="bg-stage min-w-80 flex-1" name="preview">
+          <Stage
+            onMakeVideo={() => setIsMakeVideoOpen(true)}
+            onOpenProject={handleLoadProject}
+            onOpenRecent={handleOpenProjectFile}
+          />
+        </ErrorBoundary>
+        <InspectorRegion />
       </div>
       <ResizeHandle
         label="Resize timeline"
@@ -200,7 +209,9 @@ function App() {
         ref={timelineRef}
         style={{ maxHeight: `min(60dvh, ${timelineHeight}px)` }}
       >
-        <Timeline />
+        <ErrorBoundary className="bg-panel border-t" name="timeline">
+          <Timeline />
+        </ErrorBoundary>
       </div>
       <Toaster />
 
@@ -235,6 +246,19 @@ function App() {
       />
       <DropOverlay visible={isDraggingFiles} />
     </div>
+  );
+}
+
+function InspectorRegion() {
+  const currentSlideId = useGalleryStore((state) => state.currentSlideId);
+  return (
+    <ErrorBoundary
+      className="bg-panel w-70 shrink-0 border-l"
+      name="inspector"
+      resetKeys={[currentSlideId]}
+    >
+      <Inspector />
+    </ErrorBoundary>
   );
 }
 
