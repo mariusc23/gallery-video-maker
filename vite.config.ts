@@ -66,9 +66,25 @@ export default defineConfig({
       },
       registerType: "prompt",
       workbox: {
-        globPatterns: ["**/*.{js,css,html,svg,png,wasm,tflite}"],
-        maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,
+        globIgnores: [
+          "**/blaze_face_short_range-*",
+          "**/places-*.js",
+          "**/vision_wasm_internal-*",
+        ],
+        globPatterns: ["**/*.{js,css,html,svg,png}"],
         navigateFallbackDenylist: [/^\/cdn-cgi\//],
+        runtimeCaching: [
+          {
+            handler: "CacheFirst",
+            options: {
+              cacheableResponse: { statuses: [200] },
+              cacheName: "lazy-assets",
+              expiration: { maxAgeSeconds: 60 * 60 * 24 * 365, maxEntries: 8 },
+            },
+            urlPattern:
+              /\/assets\/(blaze_face_short_range|places|vision_wasm_internal)-[\w-]+\.(js|tflite|wasm)$/,
+          },
+        ],
       },
     }),
   ],
