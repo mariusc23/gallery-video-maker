@@ -4,12 +4,6 @@ import { readImageCaptureMetadata } from "./captureMetadata";
 import { analyzeVisual, loadImage } from "./photoAnalysis";
 import { isVideoFile, probeVideo } from "./videoUtils";
 
-/**
- * Chunk an array into smaller arrays of specified size
- * @param array - The array to chunk
- * @param size - The size of each chunk
- * @returns Array of chunks
- */
 export function chunkArray<T>(array: T[], size: number): T[][] {
   const chunks: T[][] = [];
   for (let i = 0; i < array.length; i += size) {
@@ -24,11 +18,8 @@ export async function createPhotoFromFile(file: File): Promise<Photo> {
     : createImageFromFile(file);
 }
 
-/**
- * Generate a unique ID for photos and slides
- */
 export function generateId(): string {
-  return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+  return crypto.randomUUID();
 }
 
 export function revokePhotoUrls(photos: Photo[]): void {
