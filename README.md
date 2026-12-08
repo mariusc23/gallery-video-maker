@@ -4,12 +4,14 @@ Gallery Video Maker turns photos and video clips into a slideshow video. It
 runs in the browser and keeps your media on your device: nothing is uploaded.
 
 - Collage layouts for one or more photos per slide
-- Transitions: fade, slide, zoom, blur, rotate and Ken Burns
+- Transitions: fade, slide, zoom, gentle zoom, blur and rotate
 - Face-aware crops (MediaPipe face detection, on device) and pan and zoom
   motion
+- Trim, mute and speed (¼× to 4×) for video clips
 - Captions and title slides, with day titles and place names
 - Music, with beat detection to fit slides to the beat
 - Themes that set the pace, motion and look in one step
+- HEIC/HEIF photos, decoded on device when the browser cannot show them
 - Export to MP4 or WebM, or to a Final Cut Pro project (`.fcpxmld` bundle in
   a zip file)
 - Projects save to `.gallery` files and autosave in the browser
@@ -24,8 +26,9 @@ The app needs a secure context (`https://` or `localhost`).
 - **WebCodecs** decodes video clips (through Mediabunny). A clip that the
   browser cannot decode is skipped on import.
 - **WebCodecs `VideoEncoder`** encodes MP4 (H.264) or WebM (VP9/VP8) frame
-  by frame. Without it, export records in real time with `MediaRecorder` and
-  leaves out the sound of video clips.
+  by frame in a worker and streams the file to the place you pick. Without
+  it, export records in real time with `MediaRecorder` and leaves out the
+  sound of video clips.
 - **File System Access API** (`showSaveFilePicker`, `showOpenFilePicker`)
   saves a project in place and keeps a recent projects list. Without it,
   projects download as files and open from a file input.
