@@ -61,15 +61,6 @@ export function supportsFilePickers(): boolean {
   );
 }
 
-export async function writeBlob(
-  handle: FileSystemFileHandle,
-  blob: Blob
-): Promise<void> {
-  const writable = await handle.createWritable();
-  await writable.write(blob);
-  await writable.close();
-}
-
 function isAbort(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }

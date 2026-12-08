@@ -11,10 +11,13 @@ import {
   ensureWritePermission,
   pickProjectSaveLocation,
   supportsFilePickers,
-  writeBlob,
 } from "./fileAccess";
 import { rememberRecentProject } from "./recentProjects";
-import { serializeProject } from "./serialize";
+import {
+  type SerializeProgress,
+  serializeProject,
+  serializeProjectTo,
+} from "./serialize";
 import { PROJECT_FILE_EXTENSION } from "./types";
 
 export async function saveProject({ saveAs }: { saveAs: boolean }) {
@@ -36,17 +39,22 @@ export async function saveProject({ saveAs }: { saveAs: boolean }) {
       if (!handle) return;
     }
 
-    setStatus({ percentage: 0, state: "saving" });
-    const blob = await serializeProject(saved, (p) =>
-      setStatus({
-        percentage: Math.round((p.current / p.total) * 100),
-        state: "saving",
-      })
-    );
+    let percentage = 0;
+    setStatus({ percentage, state: "saving" });
+    const onProgress = ({ current, total }: SerializeProgress) => {
+      const next = total > 0 ? Math.round((current / total) * 100) : 100;
+      if (next === percentage) return;
+      percentage = next;
+      setStatus({ percentage, state: "saving" });
+    };
     if (handle) {
-      await writeBlob(handle, blob);
+      await serializeProjectTo(
+        await handle.createWritable(),
+        saved,
+        onProgress
+      );
     } else {
-      downloadBlob(blob, suggestedName);
+      downloadBlob(await serializeProject(saved, onProgress), suggestedName);
     }
 
     if (handle) {
