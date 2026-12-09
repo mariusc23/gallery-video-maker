@@ -1,10 +1,9 @@
-import { strFromU8, unzip } from "fflate";
-
 import type { GalleryDocument } from "@/store/history";
 import type { AudioTrack, Photo } from "@/types";
 
 import { createImageUrl } from "@/utils/heifImage";
 import { finiteOr, resolveSettings } from "@/utils/projectSettings";
+import { ZipReader } from "@/utils/zipReader";
 
 import type {
   ProjectFile,
@@ -20,66 +19,77 @@ export interface DeserializeProgress {
   total: number;
 }
 
+// Decides where the media of an opened project lives. By default it stays a
+// slice of the project file, which is not read until the media is used.
+export type KeepMedia = (
+  media: { id: string; kind: "audio" | "photo" },
+  data: Blob,
+  name: string,
+  type: string
+) => Promise<File>;
+
 export async function deserializeProject(
   file: File,
-  onProgress?: (progress: DeserializeProgress) => void
+  onProgress?: (progress: DeserializeProgress) => void,
+  keepMedia: KeepMedia = async (_, data, name, type) =>
+    new File([data], name, { type })
 ): Promise<GalleryDocument> {
-  const arrayBuffer = await file.arrayBuffer();
+  const zip = await ZipReader.open(file);
+  const projectJson = await zip.text("project.json");
+  if (projectJson === null) {
+    throw new Error("Invalid project file: missing project.json");
+  }
+  const projectData: unknown = JSON.parse(projectJson);
+  if (!validateProjectFile(projectData)) {
+    throw new Error("Invalid project file format");
+  }
 
-  return new Promise((resolve, reject) => {
-    unzip(new Uint8Array(arrayBuffer), async (err, files) => {
-      if (err) {
-        reject(err);
-        return;
-      }
+  const photoNames = mediaNames(zip.names, "photos/");
+  const total = projectData.photos.length;
+  const photos: Record<string, Photo> = {};
+  for (const [index, serialized] of projectData.photos.entries()) {
+    const name = photoNames.get(serialized.id);
+    const data = name ? await zip.blob(name) : null;
+    if (!data) throw new Error(`Missing photo file for ${serialized.id}`);
+    const photoFile = await keepMedia(
+      { id: serialized.id, kind: "photo" },
+      data,
+      serialized.fileName,
+      serialized.mimeType
+    );
+    photos[serialized.id] = {
+      ...restorePhotoMetadata(serialized),
+      file: photoFile,
+      thumbnail: (await zip.text(`photos/${serialized.id}.thumb`)) ?? "",
+      url: await createImageUrl(photoFile),
+    };
+    onProgress?.({ current: index + 1, status: "deserializing", total });
+  }
 
-      try {
-        // Parse project.json
-        const projectJsonData = files["project.json"];
-        if (!projectJsonData) {
-          reject(new Error("Invalid project file: missing project.json"));
-          return;
-        }
+  const audioNames = mediaNames(zip.names, "audio/");
+  const audioTracks: AudioTrack[] = [];
+  for (const serialized of projectData.audioTracks ?? []) {
+    const name = audioNames.get(serialized.id);
+    const data = name ? await zip.blob(name) : null;
+    if (!data) {
+      console.warn(`Missing audio file for ${serialized.id}`);
+      continue;
+    }
+    const trackFile = await keepMedia(
+      { id: serialized.id, kind: "audio" },
+      data,
+      serialized.fileName,
+      serialized.mimeType
+    );
+    audioTracks.push(restoreAudioTrack(serialized, trackFile));
+  }
 
-        const projectData: unknown = JSON.parse(strFromU8(projectJsonData));
-        if (!validateProjectFile(projectData)) {
-          reject(new Error("Invalid project file format"));
-          return;
-        }
-
-        const total = projectData.photos.length;
-        const photos: Record<string, Photo> = {};
-
-        // Reconstruct photos
-        for (let i = 0; i < projectData.photos.length; i++) {
-          const serializedPhoto = projectData.photos[i];
-          const photo = await reconstructPhoto(serializedPhoto, files);
-          photos[photo.id] = photo;
-
-          onProgress?.({
-            current: i + 1,
-            status: "deserializing",
-            total,
-          });
-        }
-
-        const audioTracks = (projectData.audioTracks ?? []).flatMap((track) => {
-          const audioTrack = reconstructAudioTrack(track, files);
-          if (!audioTrack) console.warn(`Missing audio file for ${track.id}`);
-          return audioTrack ? [audioTrack] : [];
-        });
-
-        resolve({
-          audioTracks,
-          photos,
-          settings: resolveSettings(projectData.settings),
-          slides: projectData.slides,
-        });
-      } catch (error) {
-        reject(error);
-      }
-    });
-  });
+  return {
+    audioTracks,
+    photos,
+    settings: resolveSettings(projectData.settings),
+    slides: projectData.slides,
+  };
 }
 
 export function restoreAudioTrack(
@@ -141,54 +151,14 @@ export function validateProjectFile(data: unknown): data is ProjectFile {
   );
 }
 
-function reconstructAudioTrack(
-  serialized: SerializedAudioTrack,
-  files: Record<string, Uint8Array>
-): AudioTrack | null {
-  const key = Object.keys(files).find((name) =>
-    name.startsWith(`audio/${serialized.id}.`)
-  );
-  if (!key) return null;
-  const file = new File(
-    [files[key].buffer as ArrayBuffer],
-    serialized.fileName,
-    { type: serialized.mimeType }
-  );
-  return restoreAudioTrack(serialized, file);
-}
-
-async function reconstructPhoto(
-  serialized: SerializedPhoto,
-  files: Record<string, Uint8Array>
-): Promise<Photo> {
-  // Find the photo file in the ZIP
-  const photoKey = Object.keys(files).find(
-    (key) =>
-      key.startsWith(`photos/${serialized.id}.`) && !key.endsWith(".thumb")
-  );
-
-  if (!photoKey) {
-    throw new Error(`Missing photo file for ${serialized.id}`);
+// Media entries are named by id and extension, such as photos/<id>.jpg. A
+// photo also has a thumbnail entry, photos/<id>.thumb.
+function mediaNames(names: string[], folder: string): Map<string, string> {
+  const byId = new Map<string, string>();
+  for (const name of names) {
+    if (!name.startsWith(folder) || name.endsWith(".thumb")) continue;
+    const dot = name.indexOf(".", folder.length);
+    if (dot > folder.length) byId.set(name.slice(folder.length, dot), name);
   }
-
-  const imageData = files[photoKey];
-  const photoFile = new File(
-    [imageData.buffer as ArrayBuffer],
-    serialized.fileName,
-    {
-      type: serialized.mimeType,
-    }
-  );
-  const url = await createImageUrl(photoFile);
-
-  // Get thumbnail
-  const thumbKey = `photos/${serialized.id}.thumb`;
-  const thumbnail = files[thumbKey] ? strFromU8(files[thumbKey]) : "";
-
-  return {
-    ...restorePhotoMetadata(serialized),
-    file: photoFile,
-    thumbnail,
-    url,
-  };
+  return byId;
 }

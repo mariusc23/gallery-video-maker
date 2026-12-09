@@ -12,7 +12,11 @@ import { createImageUrl } from "@/utils/heifImage";
 import type { SerializedAudioTrack, SerializedPhoto } from "./types";
 
 import { deleteValue, getValue, setValue } from "./db";
-import { restoreAudioTrack, restorePhotoMetadata } from "./deserialize";
+import {
+  type KeepMedia,
+  restoreAudioTrack,
+  restorePhotoMetadata,
+} from "./deserialize";
 import { useDocumentStore } from "./documentStore";
 import { saveProject } from "./saveProject";
 import { serializeAudioTrack, serializePhoto } from "./serialize";
@@ -26,11 +30,29 @@ const LOCK_PREFIX = "gallery-session:";
 const SESSION_ID_KEY = "gallery-session-id";
 const WRITE_DELAY_MS = 800;
 const MAX_KEPT_SESSIONS = 5;
+const MEDIA_GRACE_MS = 60 * 60 * 1000;
+
+export interface SessionMedia {
+  adopt(): void;
+  discard(): Promise<void>;
+  keep: KeepMedia;
+}
 
 interface ClaimedSession {
   data: null | SessionFile;
   dir: FileSystemDirectoryHandle;
   id: string;
+}
+
+// An opened project claims the ids of the media that it puts in the session.
+// Autosave does not write or remove a claimed file, because the open reads it.
+interface MediaDirectories {
+  audioDir: FileSystemDirectoryHandle;
+  claimedAudioIds: Set<string>;
+  claimedPhotoIds: Set<string>;
+  photosDir: FileSystemDirectoryHandle;
+  writtenAudioIds: Set<string>;
+  writtenPhotoIds: Set<string>;
 }
 
 interface SessionFile {
@@ -50,6 +72,11 @@ interface StoredPhoto extends SerializedPhoto {
 
 let started = false;
 let mediaWarningShown = false;
+let sessionMedia: MediaDirectories | null = null;
+let markAutosaveReady = () => {};
+const autosaveReady = new Promise<void>((resolve) => {
+  markAutosaveReady = resolve;
+});
 
 export function isAutosaveSupported(): boolean {
   return (
@@ -60,24 +87,88 @@ export function isAutosaveSupported(): boolean {
   );
 }
 
+// The media of an opened project goes straight into the session, so that it
+// is on disk once and does not depend on the project file, which a save to the
+// same file replaces. Autosave takes the media over at adopt, which must run
+// in the same task as the change to the document. Null means that autosave
+// does not run. When the storage is full, keep rejects with a quota error for
+// media that is not in the session yet.
+export async function openSessionMedia(): Promise<null | SessionMedia> {
+  if (!isAutosaveSupported()) return null;
+  await autosaveReady;
+  const session = sessionMedia;
+  if (!session) return null;
+  const directories = {
+    audio: {
+      claimed: session.claimedAudioIds,
+      dir: session.audioDir,
+      written: session.writtenAudioIds,
+    },
+    photo: {
+      claimed: session.claimedPhotoIds,
+      dir: session.photosDir,
+      written: session.writtenPhotoIds,
+    },
+  };
+  const claimed = { audio: new Set<string>(), photo: new Set<string>() };
+  const added = { audio: new Set<string>(), photo: new Set<string>() };
+  let isFull = false;
+  return {
+    adopt: () => {
+      for (const kind of ["audio", "photo"] as const) {
+        for (const id of claimed[kind]) {
+          directories[kind].written.add(id);
+          directories[kind].claimed.delete(id);
+        }
+      }
+    },
+    discard: async () => {
+      for (const kind of ["audio", "photo"] as const) {
+        const { claimed: sessionClaims, dir, written } = directories[kind];
+        for (const id of claimed[kind]) sessionClaims.delete(id);
+        for (const id of added[kind]) {
+          if (!written.has(id)) await dir.removeEntry(id).catch(() => {});
+        }
+      }
+    },
+    keep: async ({ id, kind }, data, name, type) => {
+      const { claimed: sessionClaims, dir, written } = directories[kind];
+      sessionClaims.add(id);
+      claimed[kind].add(id);
+      try {
+        if (!written.has(id) && !added[kind].has(id)) {
+          if (isFull) throw new DOMException("No room", "QuotaExceededError");
+          await writeMediaFile(dir, id, data);
+          added[kind].add(id);
+        }
+        const stored = await (await dir.getFileHandle(id)).getFile();
+        return new File([stored], name, {
+          lastModified: stored.lastModified,
+          type,
+        });
+      } catch (error) {
+        sessionClaims.delete(id);
+        claimed[kind].delete(id);
+        if (isQuotaExceeded(error)) {
+          isFull = true;
+          warnMediaNotKept();
+        }
+        throw error;
+      }
+    },
+  };
+}
+
 // A window owns one session for as long as it holds the session's Web Lock.
 // A session without a holder belongs to a closed window and can be restored.
 export async function startAutosave({ fresh }: { fresh: boolean }) {
   if (started || !isAutosaveSupported()) return;
   started = true;
-
-  const root = await navigator.storage.getDirectory();
-  const sessionsDir = await root.getDirectoryHandle(SESSIONS_DIR, {
-    create: true,
-  });
-  const session = await claimSession(sessionsDir, fresh);
-  sessionStorage.setItem(SESSION_ID_KEY, session.id);
-
-  if (session.data && hasSessionContent(session.data)) {
-    await restoreSession(session);
+  try {
+    await runAutosave(fresh);
+  } finally {
+    markAutosaveReady();
   }
-  await pruneSessions(sessionsDir, session.id);
-  await watchSession(session);
 }
 
 async function canStoreMedia(bytes: number): Promise<boolean> {
@@ -154,6 +245,29 @@ async function listSessions(sessionsDir: FileSystemDirectoryHandle) {
     });
   }
   return sessions;
+}
+
+// A download of a saved project reads the media files after the save
+// returns, so a file stays for MEDIA_GRACE_MS after it leaves the document.
+async function pruneMedia(
+  dir: FileSystemDirectoryHandle,
+  written: Set<string>,
+  leftAt: Map<string, number>,
+  isUsed: (id: string) => boolean
+): Promise<void> {
+  const now = Date.now();
+  for (const id of [...written]) {
+    if (isUsed(id)) {
+      leftAt.delete(id);
+      continue;
+    }
+    const left = leftAt.get(id) ?? now;
+    leftAt.set(id, left);
+    if (now - left < MEDIA_GRACE_MS) continue;
+    await dir.removeEntry(id).catch(() => {});
+    written.delete(id);
+    leftAt.delete(id);
+  }
 }
 
 async function pruneSessions(
@@ -235,6 +349,21 @@ async function restoreSession({ data, dir, id }: ClaimedSession) {
   });
 }
 
+async function runAutosave(fresh: boolean) {
+  const root = await navigator.storage.getDirectory();
+  const sessionsDir = await root.getDirectoryHandle(SESSIONS_DIR, {
+    create: true,
+  });
+  const session = await claimSession(sessionsDir, fresh);
+  sessionStorage.setItem(SESSION_ID_KEY, session.id);
+
+  if (session.data && hasSessionContent(session.data)) {
+    await restoreSession(session);
+  }
+  await pruneSessions(sessionsDir, session.id);
+  await watchSession(session);
+}
+
 function tryHoldLock(id: string): Promise<boolean> {
   return new Promise((resolve) => {
     void navigator.locks.request(
@@ -264,6 +393,17 @@ async function watchSession({ dir, id }: ClaimedSession): Promise<void> {
   const audioDir = await dir.getDirectoryHandle(AUDIO_DIR, { create: true });
   const writtenAudioIds = new Set<string>();
   for await (const name of audioDir.keys()) writtenAudioIds.add(name);
+  const claimedPhotoIds = new Set<string>();
+  const claimedAudioIds = new Set<string>();
+  sessionMedia = {
+    audioDir,
+    claimedAudioIds,
+    claimedPhotoIds,
+    photosDir,
+    writtenAudioIds,
+    writtenPhotoIds,
+  };
+  const leftAt = new Map<string, number>();
 
   let version = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -277,27 +417,28 @@ async function watchSession({ dir, id }: ClaimedSession): Promise<void> {
     const document = useDocumentStore.getState();
 
     const inHistory = mediaInHistory();
-    for (const photoId of [...writtenPhotoIds]) {
-      if (photos[photoId] || inHistory.photoIds.has(photoId)) continue;
-      await photosDir.removeEntry(photoId).catch(() => {});
-      writtenPhotoIds.delete(photoId);
-    }
-    for (const trackId of [...writtenAudioIds]) {
-      if (
-        audioTracks.some((track) => track.id === trackId) ||
-        inHistory.trackIds.has(trackId)
-      ) {
-        continue;
-      }
-      await audioDir.removeEntry(trackId).catch(() => {});
-      writtenAudioIds.delete(trackId);
-    }
+    await pruneMedia(photosDir, writtenPhotoIds, leftAt, (id) =>
+      Boolean(
+        photos[id] || inHistory.photoIds.has(id) || claimedPhotoIds.has(id)
+      )
+    );
+    await pruneMedia(
+      audioDir,
+      writtenAudioIds,
+      leftAt,
+      (id) =>
+        audioTracks.some((track) => track.id === id) ||
+        inHistory.trackIds.has(id) ||
+        claimedAudioIds.has(id)
+    );
 
     const newPhotos = Object.values(photos).filter(
-      (photo) => !writtenPhotoIds.has(photo.id)
+      (photo) =>
+        !writtenPhotoIds.has(photo.id) && !claimedPhotoIds.has(photo.id)
     );
     const newTracks = audioTracks.filter(
-      (track) => !writtenAudioIds.has(track.id)
+      (track) =>
+        !writtenAudioIds.has(track.id) && !claimedAudioIds.has(track.id)
     );
     const newBytes = [...newPhotos, ...newTracks].reduce(
       (total, media) => total + media.file.size,

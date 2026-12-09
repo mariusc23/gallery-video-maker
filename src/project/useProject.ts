@@ -1,9 +1,6 @@
 import { useCallback, useState } from "react";
 
-import { replaceDocument } from "@/store/history";
-
-import { deserializeProject } from "./deserialize";
-import { useDocumentStore } from "./documentStore";
+import { openProject } from "./openProject";
 import { rememberRecentProject } from "./recentProjects";
 
 export interface ProjectProgress {
@@ -31,7 +28,7 @@ export function useProject() {
       });
 
       try {
-        const loaded = await deserializeProject(file, (p) => {
+        const loaded = await openProject(file, handle, (p) => {
           setProgress({
             current: p.current,
             percentage: Math.round((p.current / p.total) * 100),
@@ -40,9 +37,7 @@ export function useProject() {
           });
         });
 
-        replaceDocument(loaded);
         const newPhotos = loaded.photos;
-        useDocumentStore.getState().markOpened(file.name, handle);
         if (handle) {
           rememberRecentProject(handle).catch((error) =>
             console.warn("Could not update recent projects", error)
