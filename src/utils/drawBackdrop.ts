@@ -2,6 +2,7 @@ import type { Backdrop, SlotCropConfig } from "@/types";
 
 import type { SlotBox } from "./slotBoxes";
 
+import { gaussianBlur } from "./boxBlur";
 import {
   type Canvas,
   type Context2D,
@@ -14,9 +15,10 @@ import { type Size, viewportRect } from "./framing";
 export type BackdropSource = CanvasImageSource & Size;
 
 const BACKDROP_DIM = "rgba(0, 0, 0, 0.3)";
-// The photo is drawn small and then scaled up, so that the blur costs little
-// and still looks soft where the canvas has no blur filter.
-const DOWNSCALE = 12;
+// The photo is blurred at a small size, so that the blur costs little. The
+// blur must be wide enough that the scale-up shows no pixel blocks.
+const DOWNSCALE = 8;
+const BLUR_SHARE = 1 / 60;
 
 export function clipToBox(ctx: Context2D, box: SlotBox): void {
   const { height, width, x, y } = box.rect;
@@ -67,20 +69,14 @@ export function renderBackdrop<C extends Canvas = HTMLCanvasElement>(
     small.width,
     small.height
   );
+  const pixels = smallCtx.getImageData(0, 0, small.width, small.height);
+  gaussianBlur(pixels, (Math.max(width, height) * BLUR_SHARE) / DOWNSCALE);
+  smallCtx.putImageData(pixels, 0, 0);
 
   const canvas = createCanvas(width, height);
   const ctx = context2d(canvas);
-  const blur = Math.max(width, height) / 60;
   ctx.imageSmoothingQuality = "high";
-  ctx.filter = `blur(${blur}px)`;
-  ctx.drawImage(
-    small,
-    -2 * blur,
-    -2 * blur,
-    width + 4 * blur,
-    height + 4 * blur
-  );
-  ctx.filter = "none";
+  ctx.drawImage(small, 0, 0, width, height);
   ctx.fillStyle = BACKDROP_DIM;
   ctx.fillRect(0, 0, width, height);
   return canvas;
