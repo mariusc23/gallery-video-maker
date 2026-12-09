@@ -12,6 +12,7 @@ import {
   motionProgress,
   panFraming,
   regionInView,
+  slotImageScale,
   slotViewport,
   stillFraming,
   viewportRect,
@@ -287,5 +288,28 @@ describe("regionInView", () => {
     );
     expect(region.x + region.width).toBeLessThan(0);
     expect(region.y).toBeLessThan(0);
+  });
+});
+
+describe("slotImageScale", () => {
+  const image = { height: 3000, width: 4000 };
+  const rect = { height: 1080, width: 1920, x: 0, y: 0 };
+
+  it("is frame pixels per image pixel for a cover crop", () => {
+    const crop = { objectFit: "cover" as const, offsetX: 0, offsetY: 0 };
+    expect(slotImageScale(crop, image, rect)).toBeCloseTo(1920 / 4000);
+  });
+
+  it("takes the closest zoom of the motion", () => {
+    const crop = {
+      motion: {
+        end: { offsetX: 0, offsetY: 0, scale: 2 },
+        start: { offsetX: 0, offsetY: 0, scale: 1 },
+      },
+      objectFit: "cover" as const,
+      offsetX: 0,
+      offsetY: 0,
+    };
+    expect(slotImageScale(crop, image, rect)).toBeCloseTo((2 * 1920) / 4000);
   });
 });

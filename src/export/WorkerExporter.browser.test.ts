@@ -94,7 +94,7 @@ async function fileHandle(name: string): Promise<FileSystemFileHandle> {
 
 async function mainThreadFrame(slide: Slide, frame: number) {
   const renderer = new CanvasRenderer(WIDTH, HEIGHT, OPTIONS.settings);
-  await renderer.holdImagesFor([slide], photos);
+  await renderer.holdImagesFor([slide], photos, COLLAGE_LAYOUTS);
   renderer.renderSlide(slide, photos, COLLAGE_LAYOUTS, {
     frame,
     frames: SLIDE_FRAMES,

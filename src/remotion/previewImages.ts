@@ -1,10 +1,10 @@
 import { useEffect, useSyncExternalStore } from "react";
 
-import type { Photo, ProjectSettings, Slide, SlotCropConfig } from "@/types";
+import type { Photo, ProjectSettings, Slide } from "@/types";
 
 import { COLLAGE_LAYOUTS } from "@/data/layouts";
 import { getSlotCropConfig } from "@/utils/cropUtils";
-import { type Rect, type Size, slotViewport } from "@/utils/framing";
+import { type Size, slotImageScale } from "@/utils/framing";
 import { slotBoxes } from "@/utils/slotBoxes";
 
 import type {
@@ -60,19 +60,6 @@ export function previewImageSize(photo: Photo, scale: number): null | Size {
     height: Math.max(1, Math.round((photo.height * width) / photo.width)),
     width,
   };
-}
-
-// Frame pixels per image pixel. Motion changes the scale monotonically, so
-// the larger of the two ends is the most the slot ever needs.
-export function slotImageScale(
-  crop: SlotCropConfig,
-  photo: Size,
-  rect: Rect
-): number {
-  return Math.max(
-    rect.width / slotViewport(crop, 0, photo, rect).width,
-    rect.width / slotViewport(crop, 1, photo, rect).width
-  );
 }
 
 export function usePreviewImageUrl(photo: Photo, scale: number): string {

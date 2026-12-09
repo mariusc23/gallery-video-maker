@@ -65,7 +65,7 @@ export async function exportPixels({
   slide,
 }: SceneInput): Promise<ImageData> {
   const renderer = new CanvasRenderer(size.width, size.height, settings);
-  await renderer.holdImagesFor([slide], photos);
+  await renderer.holdImagesFor([slide], photos, COLLAGE_LAYOUTS);
   renderer.renderSlide(slide, photos, COLLAGE_LAYOUTS, {
     frame,
     frames: slide.duration,

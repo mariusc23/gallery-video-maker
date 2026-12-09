@@ -129,7 +129,7 @@ export class VideoExporter {
       status: "preparing",
       totalFrames,
     });
-    await this.renderer.holdImagesFor(slides.slice(0, 1), photos);
+    await this.renderer.holdImagesFor(slides.slice(0, 1), photos, layouts);
 
     // Check for abort
     if (this.abortController.signal.aborted) {
@@ -199,7 +199,8 @@ export class VideoExporter {
       // this slide records. A cancel can stop the export before it waits.
       const imagesHeld = this.renderer.holdImagesFor(
         nextSlide ? [slide, nextSlide] : [slide],
-        photos
+        photos,
+        layouts
       );
       imagesHeld.catch(() => {});
 

@@ -138,6 +138,19 @@ export function regionInView(box: FaceBox, image: Size, viewport: Rect): Rect {
   };
 }
 
+// Frame pixels per image pixel. Motion changes the scale monotonically, so
+// the larger of the two ends is the most the slot ever needs.
+export function slotImageScale(
+  crop: SlotCropConfig,
+  photo: Size,
+  rect: Rect
+): number {
+  return Math.max(
+    rect.width / slotViewport(crop, 0, photo, rect).width,
+    rect.width / slotViewport(crop, 1, photo, rect).width
+  );
+}
+
 export function slotViewport(
   crop: SlotCropConfig,
   progress: number,

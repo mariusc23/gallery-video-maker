@@ -160,7 +160,7 @@ export class WebCodecsExporter {
       this.options.settings,
       this.environment.surface
     );
-    await renderer.holdImagesFor(slides.slice(0, 1), photos);
+    await renderer.holdImagesFor(slides.slice(0, 1), photos, layouts);
     this.throwIfCancelled();
 
     const scratch = destination ? null : await openScratchFile();
@@ -315,7 +315,7 @@ export class WebCodecsExporter {
 
         let nextReaders: null | SlideReaders = null;
         if (nextSlide) {
-          await renderer.holdImagesFor([slide, nextSlide], photos);
+          await renderer.holdImagesFor([slide, nextSlide], photos, layouts);
           nextReaders = await track(openReaders(slideIndex + 1));
         }
         for (let frame = 0; frame < transitionFrames; frame++) {

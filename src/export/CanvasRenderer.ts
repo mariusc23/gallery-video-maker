@@ -18,6 +18,7 @@ import {
   drawRects,
   motionProgress,
   type Rect,
+  slotImageScale,
   slotViewport,
 } from "@/utils/framing";
 import { slotBoxes, type SlotLook } from "@/utils/slotBoxes";
@@ -29,6 +30,15 @@ import {
 } from "./renderSurface";
 
 export type FrameSource = Canvas | PhotoImage;
+
+// Width is the width of the image, or infinite when it is the original, which
+// is as sharp as the photo can be.
+interface HeldImage {
+  image: FrameSource;
+  width: number;
+}
+
+const MAX_COPY_PIXEL_SHARE = 0.5;
 
 export type RenderLook = Pick<ProjectSettings, "backdrop"> &
   SlideLook &
@@ -48,7 +58,7 @@ export class CanvasRenderer {
   private canvas: Canvas;
   private ctx: Context2D;
   private height: number;
-  private imageCache: Map<string, PhotoImage> = new Map();
+  private imageCache: Map<string, HeldImage> = new Map();
   private look: RenderLook;
   private scratch: Canvas | null = null;
   private slotSources: Map<string, FrameSource> = new Map();
@@ -94,24 +104,24 @@ export class CanvasRenderer {
   // A decoded photo uses width × height × 4 bytes, so a project with
   // thousands of photos cannot keep all of them. The renderer drops the photos
   // of other slides before it decodes, so that it holds at most the photos of
-  // the slides in one transition.
+  // the slides in one transition, each at the size of its largest slot.
   async holdImagesFor(
     slides: Slide[],
-    photos: Record<string, Photo>
+    photos: Record<string, Photo>,
+    layouts: CollageLayout[]
   ): Promise<void> {
-    const ids = new Set(slides.flatMap((slide) => slide.photoIds));
-    for (const [id, image] of this.imageCache) {
-      if (ids.has(id)) continue;
-      if ("close" in image) image.close();
+    const widths = this.neededWidths(slides, photos, layouts);
+    for (const [id, held] of this.imageCache) {
+      const needed = widths.get(id);
+      if (needed !== undefined && needed <= held.width) continue;
+      if ("close" in held.image) held.image.close();
       this.imageCache.delete(id);
     }
-    await Promise.all(
-      [...ids]
-        .filter((id) => photos[id] && !this.imageCache.has(id))
-        .map(async (id) => {
-          this.imageCache.set(id, await this.surface.loadImage(photos[id]));
-        })
-    );
+    // One at a time, so that only one photo is in memory at its full size.
+    for (const [id, width] of widths) {
+      if (this.imageCache.has(id)) continue;
+      this.imageCache.set(id, await this.loadAtWidth(photos[id], width));
+    }
   }
 
   releaseSlide(slideId: string): void {
@@ -159,7 +169,7 @@ export class CanvasRenderer {
     );
   }
 
-  private backdropFor(slotKey: string, image: PhotoImage, rect: Rect): Canvas {
+  private backdropFor(slotKey: string, image: FrameSource, rect: Rect): Canvas {
     const key = `${slotKey}:${Math.round(rect.width)}x${Math.round(rect.height)}`;
     let backdrop = this.backdrops.get(key);
     if (!backdrop) {
@@ -191,7 +201,7 @@ export class CanvasRenderer {
       const photoId = slide.photoIds[idx];
       if (!photoId) return;
 
-      const image = this.imageCache.get(photoId);
+      const image = this.imageCache.get(photoId)?.image;
       const source = this.slotSources.get(`${slide.id}:${idx}`) ?? image;
       if (!source) return;
 
@@ -219,6 +229,63 @@ export class CanvasRenderer {
       { height: this.height, width: this.width },
       time
     );
+  }
+
+  // The copy is made only when it saves at least half of the pixels, because
+  // each copy draws the photo twice and softens it a little.
+  private async loadAtWidth(photo: Photo, width: number): Promise<HeldImage> {
+    const image = await this.surface.loadImage(photo);
+    const scale = width / image.width;
+    if (!(scale * scale <= MAX_COPY_PIXEL_SHARE)) {
+      return { image, width: Number.POSITIVE_INFINITY };
+    }
+    const copy = this.surface.createCanvas(
+      Math.max(1, Math.ceil(width)),
+      Math.max(1, Math.round(image.height * scale))
+    );
+    const ctx = context2d(copy);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(image, 0, 0, copy.width, copy.height);
+    if ("close" in image) image.close();
+    return {
+      image:
+        "transferToImageBitmap" in copy ? copy.transferToImageBitmap() : copy,
+      width: copy.width,
+    };
+  }
+
+  // In pixels across the photo, the most that any slot of these slides draws.
+  private neededWidths(
+    slides: Slide[],
+    photos: Record<string, Photo>,
+    layouts: CollageLayout[]
+  ): Map<string, number> {
+    const widths = new Map<string, number>();
+    for (const slide of slides) {
+      const layout = layouts.find((l) => l.id === slide.layoutId);
+      const boxes = layout
+        ? slotBoxes(
+            layout,
+            { height: this.height, width: this.width },
+            this.look
+          )
+        : [];
+      slide.photoIds.forEach((id, slot) => {
+        const photo = photos[id];
+        if (!photo) return;
+        const rect = boxes[slot]?.rect;
+        const width = rect
+          ? photo.width *
+            slotImageScale(
+              slide.slotCrops?.[slot] ?? DEFAULT_SLOT_CROP,
+              photo,
+              rect
+            )
+          : 0;
+        widths.set(id, Math.max(widths.get(id) ?? 0, width));
+      });
+    }
+    return widths;
   }
 }
 

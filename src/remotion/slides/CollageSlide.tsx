@@ -18,11 +18,12 @@ import { slideBackground } from "@/utils/drawCaption";
 import {
   imagePlacementStyle,
   motionProgress,
+  slotImageScale,
   slotViewport,
 } from "@/utils/framing";
 import { slotBoxes } from "@/utils/slotBoxes";
 
-import { slotImageScale, usePreviewImageUrl } from "../previewImages";
+import { usePreviewImageUrl } from "../previewImages";
 import { CaptionOverlay } from "./CaptionOverlay";
 import { SlotBackdrop } from "./SlotBackdrop";
 
