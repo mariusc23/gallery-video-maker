@@ -40,7 +40,12 @@ import {
   collectAudioSegments,
   slideFrameLayout,
 } from "./exportTimeline";
-import { type FileStream, openFileStream, type SavedFile } from "./fileStream";
+import {
+  type FileStream,
+  openFileStream,
+  openScratchFile,
+  type SavedFile,
+} from "./fileStream";
 import { renderTransitionFrame } from "./transitions";
 import { AUDIO_BITRATE, exportConfig } from "./types";
 
@@ -155,10 +160,11 @@ export class WebCodecsExporter {
       this.options.settings,
       this.environment.surface
     );
-    await renderer.preloadImages(photos);
+    await renderer.holdImagesFor(slides.slice(0, 1), photos);
     this.throwIfCancelled();
 
-    this.file = destination ? await openFileStream(destination) : null;
+    const scratch = destination ? null : await openScratchFile();
+    this.file = destination ? await openFileStream(destination) : scratch;
     this.throwIfCancelled();
     const buffer = this.file ? null : new BufferTarget();
     const target =
@@ -308,7 +314,10 @@ export class WebCodecsExporter {
         }
 
         let nextReaders: null | SlideReaders = null;
-        if (nextSlide) nextReaders = await track(openReaders(slideIndex + 1));
+        if (nextSlide) {
+          await renderer.holdImagesFor([slide, nextSlide], photos);
+          nextReaders = await track(openReaders(slideIndex + 1));
+        }
         for (let frame = 0; frame < transitionFrames; frame++) {
           await showFrames(slide, currentReaders, contentFrames + frame);
           await showFrames(nextSlide, nextReaders ?? new Map(), 0);
@@ -352,11 +361,11 @@ export class WebCodecsExporter {
     await output.finalize();
     this.throwIfCancelled();
 
-    const result = buffer
-      ? new Blob([buffer.buffer!], {
+    const result = destination
+      ? { name: destination.name, size: (await destination.getFile()).size }
+      : new Blob([buffer?.buffer ?? (await scratch!.file())], {
           type: this.container.format === "mp4" ? "video/mp4" : "video/webm",
-        })
-      : { name: destination!.name, size: (await destination!.getFile()).size };
+        });
     onProgress({
       currentFrame: totalFrames,
       estimatedTimeRemaining: null,

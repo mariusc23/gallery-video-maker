@@ -129,7 +129,7 @@ export class VideoExporter {
       status: "preparing",
       totalFrames,
     });
-    await this.renderer.preloadImages(photos);
+    await this.renderer.holdImagesFor(slides.slice(0, 1), photos);
 
     // Check for abort
     if (this.abortController.signal.aborted) {
@@ -195,6 +195,13 @@ export class VideoExporter {
       const nextSlideFrames = nextSlide
         ? Math.ceil(nextSlide.duration * fpsRatio)
         : 0;
+      // The recording runs in real time, so the next photos decode while
+      // this slide records. A cancel can stop the export before it waits.
+      const imagesHeld = this.renderer.holdImagesFor(
+        nextSlide ? [slide, nextSlide] : [slide],
+        photos
+      );
+      imagesHeld.catch(() => {});
 
       // Render slide content frames
       for (let frame = 0; frame < slideContentDuration; frame++) {
@@ -216,6 +223,7 @@ export class VideoExporter {
         this.updateProgress(onProgress, currentFrame, totalFrames, startTime);
       }
 
+      await imagesHeld;
       // Render transition frames
       if (nextSlide && transitionDuration > 0) {
         for (let frame = 0; frame < transitionDuration; frame++) {

@@ -94,7 +94,7 @@ async function fileHandle(name: string): Promise<FileSystemFileHandle> {
 
 async function mainThreadFrame(slide: Slide, frame: number) {
   const renderer = new CanvasRenderer(WIDTH, HEIGHT, OPTIONS.settings);
-  await renderer.preloadImages(photos);
+  await renderer.holdImagesFor([slide], photos);
   renderer.renderSlide(slide, photos, COLLAGE_LAYOUTS, {
     frame,
     frames: SLIDE_FRAMES,
@@ -207,6 +207,29 @@ describe("an export in the worker", () => {
     worker.terminate();
 
     expect(inWorker).toEqual(inPage);
+  });
+});
+
+describe("an export that downloads", () => {
+  it("writes the video to the private file system and keeps only the last one", async () => {
+    const exporter = await WorkerExporter.create(OPTIONS);
+
+    await exporter!.export(slides, photos, COLLAGE_LAYOUTS, () => {});
+    const video = await exporter!.export(
+      slides,
+      photos,
+      COLLAGE_LAYOUTS,
+      () => {}
+    );
+
+    const root = await navigator.storage.getDirectory();
+    const dir = await root.getDirectoryHandle("exports");
+    const sizes: number[] = [];
+    for await (const entry of dir.values()) {
+      sizes.push((await (entry as FileSystemFileHandle).getFile()).size);
+    }
+    expect(sizes).toEqual([(video as Blob).size]);
+    expect((video as Blob).type).toMatch(/^video\/(mp4|webm)$/);
   });
 });
 

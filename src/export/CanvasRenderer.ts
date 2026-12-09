@@ -91,11 +91,27 @@ export class CanvasRenderer {
     return this.width;
   }
 
-  async preloadImages(photos: Record<string, Photo>): Promise<void> {
-    const loadPromises = Object.values(photos).map(async (photo) => {
-      this.imageCache.set(photo.id, await this.surface.loadImage(photo));
-    });
-    await Promise.all(loadPromises);
+  // A decoded photo uses width × height × 4 bytes, so a project with
+  // thousands of photos cannot keep all of them. The renderer drops the photos
+  // of other slides before it decodes, so that it holds at most the photos of
+  // the slides in one transition.
+  async holdImagesFor(
+    slides: Slide[],
+    photos: Record<string, Photo>
+  ): Promise<void> {
+    const ids = new Set(slides.flatMap((slide) => slide.photoIds));
+    for (const [id, image] of this.imageCache) {
+      if (ids.has(id)) continue;
+      if ("close" in image) image.close();
+      this.imageCache.delete(id);
+    }
+    await Promise.all(
+      [...ids]
+        .filter((id) => photos[id] && !this.imageCache.has(id))
+        .map(async (id) => {
+          this.imageCache.set(id, await this.surface.loadImage(photos[id]));
+        })
+    );
   }
 
   releaseSlide(slideId: string): void {
