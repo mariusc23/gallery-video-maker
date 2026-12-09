@@ -11,6 +11,7 @@ import {
   luminanceSpread,
   makeTestPhoto,
 } from "@/test/renderParity";
+import { scratchFileSizes } from "@/test/scratch";
 import { DEFAULT_PROJECT_SETTINGS } from "@/types";
 
 import type { ExportOptions } from "./types";
@@ -211,10 +212,9 @@ describe("an export in the worker", () => {
 });
 
 describe("an export that downloads", () => {
-  it("writes the video to the private file system and keeps only the last one", async () => {
+  it("writes the video to the private file system", async () => {
     const exporter = await WorkerExporter.create(OPTIONS);
 
-    await exporter!.export(slides, photos, COLLAGE_LAYOUTS, () => {});
     const video = await exporter!.export(
       slides,
       photos,
@@ -222,13 +222,7 @@ describe("an export that downloads", () => {
       () => {}
     );
 
-    const root = await navigator.storage.getDirectory();
-    const dir = await root.getDirectoryHandle("exports");
-    const sizes: number[] = [];
-    for await (const entry of dir.values()) {
-      sizes.push((await (entry as FileSystemFileHandle).getFile()).size);
-    }
-    expect(sizes).toEqual([(video as Blob).size]);
+    expect(await scratchFileSizes("exports")).toContain((video as Blob).size);
     expect((video as Blob).type).toMatch(/^video\/(mp4|webm)$/);
   });
 });

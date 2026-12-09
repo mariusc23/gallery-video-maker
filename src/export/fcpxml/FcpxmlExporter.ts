@@ -1,13 +1,13 @@
-import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
-
 import type { CollageLayout, Photo, Slide } from "@/types";
 import type { MeasureText } from "@/utils/captionLayout";
 
 import { sortedTimelineBeats } from "@/audio/beatPulse";
 import { renderBackdrop } from "@/utils/drawBackdrop";
+import { StoredZip } from "@/utils/storedZip";
 
 import type { ExportOptions, ExportProgress } from "../types";
 
+import { openScratchStore } from "../fileStream";
 import { resolutionFor } from "../types";
 import {
   buildFcpxmlProject,
@@ -92,50 +92,62 @@ export class FcpxmlExporter {
     report(0, "rendering");
 
     const root = `${BUNDLE_NAME}.fcpxmld`;
-    const entries: { data: Uint8Array; path: string }[] = [];
-    for (const [index, media] of project.mediaFiles.entries()) {
-      if (signal.aborted) throw new Error("Export cancelled");
-      entries.push({
-        data: await readMedia(media, photos[media.photoId]),
-        path: `${root}/Media/${media.fileName}`,
-      });
-      report(index + 1, "rendering");
-    }
-    for (const { fileName, trackId } of project.musicFiles) {
-      entries.push({
-        data: musicData.get(trackId)!.data,
-        path: `${root}/Media/${fileName}`,
-      });
-    }
+    const store = await openScratchStore();
+    // The files of the library go into the zip by reference. Only the media
+    // that this export makes goes to the store.
+    const kept = (data: Blob) =>
+      data instanceof File ? data : store.put(data);
+    try {
+      const zip = new StoredZip();
+      await zip.add(`${root}/Info.fcpxml`, project.xml);
+      for (const [index, media] of project.mediaFiles.entries()) {
+        if (signal.aborted) throw new Error("Export cancelled");
+        const data = await readMedia(media, photos[media.photoId]);
+        await zip.add(`${root}/Media/${media.fileName}`, await kept(data));
+        report(index + 1, "rendering");
+      }
+      for (const { fileName, trackId } of project.musicFiles) {
+        const { data } = musicData.get(trackId)!;
+        await zip.add(`${root}/Media/${fileName}`, await kept(data));
+      }
 
-    report(total, "encoding");
-    const blob = await zipEntries(project.xml, `${root}/Info.fcpxml`, entries);
-    report(total, "complete");
-    return blob;
+      report(total, "encoding");
+      const blob = zip.finish();
+      store.release();
+      report(total, "complete");
+      return blob;
+    } catch (error) {
+      await store.discard().catch(() => {});
+      throw error;
+    }
   }
 }
 
 async function backdropToJpeg(
   media: FcpxmlMediaFile,
   photo: Photo
-): Promise<Uint8Array> {
+): Promise<Blob> {
   const img = new Image();
   img.src = photo.kind === "video" ? photo.thumbnail : photo.url;
   await img.decode();
   const canvas = renderBackdrop(img, media);
-  return canvasBytes(canvas, "image/jpeg", CROP_JPEG_QUALITY);
+  return canvasBlob(canvas, "image/jpeg", CROP_JPEG_QUALITY);
 }
 
-async function canvasBytes(
+async function canvasBlob(
   canvas: HTMLCanvasElement,
   type: string,
   quality?: number
-): Promise<Uint8Array> {
+): Promise<Blob> {
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, type, quality)
   );
+  // Safari counts the memory of a canvas until garbage collection, and it
+  // stops drawing above its limit. A canvas of size zero frees it now.
+  canvas.width = 0;
+  canvas.height = 0;
   if (!blob) throw new Error(`Failed to encode a ${type} image`);
-  return new Uint8Array(await blob.arrayBuffer());
+  return blob;
 }
 
 function canvasMeasure(): MeasureText {
@@ -146,7 +158,7 @@ function canvasMeasure(): MeasureText {
   };
 }
 
-async function cropToJpeg(url: string, crop: PixelRect): Promise<Uint8Array> {
+async function cropToJpeg(url: string, crop: PixelRect): Promise<Blob> {
   const img = new Image();
   img.src = url;
   await img.decode();
@@ -167,10 +179,10 @@ async function cropToJpeg(url: string, crop: PixelRect): Promise<Uint8Array> {
       crop.width,
       crop.height
     );
-  return canvasBytes(canvas, "image/jpeg", CROP_JPEG_QUALITY);
+  return canvasBlob(canvas, "image/jpeg", CROP_JPEG_QUALITY);
 }
 
-async function fillToPng(media: FcpxmlMediaFile): Promise<Uint8Array> {
+async function fillToPng(media: FcpxmlMediaFile): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = media.width;
   canvas.height = media.height;
@@ -186,10 +198,10 @@ async function fillToPng(media: FcpxmlMediaFile): Promise<Uint8Array> {
       ctx.fill();
     }
   }
-  return canvasBytes(canvas, "image/png");
+  return canvasBlob(canvas, "image/png");
 }
 
-async function frameToJpeg(photo: Photo, time: number): Promise<Uint8Array> {
+async function frameToJpeg(photo: Photo, time: number): Promise<Blob> {
   const { ALL_FORMATS, BlobSource, CanvasSink, Input } =
     await import("mediabunny");
   const input = new Input({
@@ -204,57 +216,18 @@ async function frameToJpeg(photo: Photo, time: number): Promise<Uint8Array> {
     canvas.width = frame.canvas.width;
     canvas.height = frame.canvas.height;
     canvas.getContext("2d")!.drawImage(frame.canvas, 0, 0);
-    return canvasBytes(canvas, "image/jpeg", CROP_JPEG_QUALITY);
+    return canvasBlob(canvas, "image/jpeg", CROP_JPEG_QUALITY);
   } finally {
     input.dispose();
   }
 }
 
-async function readMedia(
-  media: FcpxmlMediaFile,
-  photo: Photo
-): Promise<Uint8Array> {
+async function readMedia(media: FcpxmlMediaFile, photo: Photo): Promise<Blob> {
   if (media.fill) return fillToPng(media);
   if (media.backdrop) return backdropToJpeg(media, photo);
   if (media.frameTime !== null) return frameToJpeg(photo, media.frameTime);
   if (media.kind === "video")
     return readFinalCutClip(photo.file, media.fileName);
   if (media.crop) return cropToJpeg(photo.url, media.crop);
-  return new Uint8Array(await photo.file.arrayBuffer());
-}
-
-function zipEntries(
-  xml: string,
-  xmlPath: string,
-  entries: { data: Uint8Array; path: string }[]
-): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const chunks: Uint8Array[] = [];
-    const zip = new Zip((err, chunk, final) => {
-      if (err) {
-        reject(err);
-        return;
-      }
-      chunks.push(chunk);
-      if (final) {
-        resolve(
-          new Blob(
-            chunks.map((c) => new Uint8Array(c)),
-            { type: "application/zip" }
-          )
-        );
-      }
-    });
-
-    const info = new ZipDeflate(xmlPath, { level: 6 });
-    zip.add(info);
-    info.push(strToU8(xml), true);
-
-    for (const { data, path } of entries) {
-      const file = new ZipPassThrough(path);
-      zip.add(file);
-      file.push(data, true);
-    }
-    zip.end();
-  });
+  return photo.file;
 }

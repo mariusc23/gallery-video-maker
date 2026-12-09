@@ -26,7 +26,7 @@ const FINAL_CUT_AUDIO_EXTENSIONS = new Set([
 export interface FinalCutAudio {
   audioChannels: number;
   audioRate: number;
-  data: Uint8Array;
+  data: Blob;
   extension: string;
 }
 
@@ -97,7 +97,7 @@ export async function readFinalCutAudio(file: File): Promise<FinalCutAudio> {
       return {
         audioChannels,
         audioRate,
-        data: new Uint8Array(await file.arrayBuffer()),
+        data: file,
         extension: plan.extension,
       };
     }
@@ -134,7 +134,7 @@ export async function readFinalCutAudio(file: File): Promise<FinalCutAudio> {
     return {
       audioChannels,
       audioRate,
-      data: new Uint8Array(target.buffer),
+      data: new Blob([target.buffer]),
       extension: plan.extension,
     };
   } finally {
@@ -145,7 +145,7 @@ export async function readFinalCutAudio(file: File): Promise<FinalCutAudio> {
 export async function readFinalCutClip(
   file: File,
   fileName: string
-): Promise<Uint8Array> {
+): Promise<Blob> {
   const {
     ALL_FORMATS,
     BlobSource,
@@ -174,7 +174,7 @@ export async function readFinalCutClip(
       videoTrack ? await videoTrack.getCodec() : null,
       audioTrack ? await audioTrack.getCodec() : undefined
     );
-    if (!plan.convert) return new Uint8Array(await file.arrayBuffer());
+    if (!plan.convert) return file;
 
     const quality = new Quality("very-high");
     const videoCodec =
@@ -230,7 +230,7 @@ export async function readFinalCutClip(
     if (!target.buffer) {
       throw new Error(`Converting ${file.name} produced no data`);
     }
-    return new Uint8Array(target.buffer);
+    return new Blob([target.buffer]);
   } finally {
     input.dispose();
   }
