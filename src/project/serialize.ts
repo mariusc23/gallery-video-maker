@@ -1,7 +1,7 @@
-import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate";
-
 import type { GalleryDocument } from "@/store/history";
 import type { AudioTrack, Photo } from "@/types";
+
+import { StoredZip } from "@/utils/storedZip";
 
 import {
   PROJECT_FILE_VERSION,
@@ -21,8 +21,6 @@ export interface SerializeProgress {
   status: "serializing";
   total: number;
 }
-
-type WriteChunk = (chunk: Uint8Array<ArrayBuffer>) => Promise<void>;
 
 export function serializeAudioTrack(track: AudioTrack): SerializedAudioTrack {
   return {
@@ -63,19 +61,16 @@ export function serializePhoto(photo: Photo): SerializedPhoto {
   };
 }
 
+// The zip refers to the media files and does not copy them, so a project of
+// any size downloads without its media in memory.
 export async function serializeProject(
   document: GalleryDocument,
   onProgress?: (progress: SerializeProgress) => void
 ): Promise<Blob> {
-  const chunks: Uint8Array<ArrayBuffer>[] = [];
-  await writeProjectZip(
-    document,
-    async (chunk) => {
-      chunks.push(chunk);
-    },
-    onProgress
+  const total = mediaBytes(document);
+  return buildProjectZip(document, (current) =>
+    onProgress?.({ current, status: "serializing", total })
   );
-  return new Blob(chunks, { type: "application/zip" });
 }
 
 /**
@@ -88,11 +83,21 @@ export async function serializeProjectTo(
   onProgress?: (progress: SerializeProgress) => void
 ): Promise<void> {
   try {
-    await writeProjectZip(
-      document,
-      (chunk) => writable.write(chunk),
-      onProgress
+    const media = mediaBytes(document);
+    let total = 2 * media;
+    const zip = await buildProjectZip(document, (current) =>
+      onProgress?.({ current, status: "serializing", total })
     );
+    total = media + zip.size;
+    let current = media;
+    const reader = zip.stream().getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      await writable.write(value);
+      current += value.byteLength;
+      onProgress?.({ current, status: "serializing", total });
+    }
   } catch (error) {
     await writable.abort(error).catch(() => {});
     throw error;
@@ -116,6 +121,47 @@ function audioExtension(file: File): string {
   return extensions[file.type] ?? fromName?.toLowerCase() ?? ".mp3";
 }
 
+// The zip reads every media file once for its checksum, so the progress
+// counts the bytes that it has read.
+async function buildProjectZip(
+  document: GalleryDocument,
+  onRead: (bytes: number) => void
+): Promise<Blob> {
+  const photos = Object.values(document.photos);
+  const projectData: ProjectFile = {
+    audioTracks: document.audioTracks.map(serializeAudioTrack),
+    createdAt: new Date().toISOString(),
+    photos: photos.map(serializePhoto),
+    settings: document.settings,
+    slides: document.slides,
+    updatedAt: new Date().toISOString(),
+    version: PROJECT_FILE_VERSION,
+  };
+
+  const zip = new StoredZip();
+  let read = 0;
+  const addMedia = async (path: string, file: File) => {
+    await zip.add(path, file);
+    read += file.size;
+    onRead(read);
+  };
+
+  await zip.add("project.json", JSON.stringify(projectData, null, 2));
+  for (const photo of photos) {
+    await addMedia(`photos/${photo.id}${getExtension(photo)}`, photo.file);
+    if (photo.thumbnail) {
+      await zip.add(`photos/${photo.id}.thumb`, photo.thumbnail);
+    }
+  }
+  for (const track of document.audioTracks) {
+    await addMedia(
+      `audio/${track.id}${audioExtension(track.file)}`,
+      track.file
+    );
+  }
+  return zip.finish();
+}
+
 function getExtension(photo: Photo): string {
   const extensions: Record<string, string> = {
     "image/gif": ".gif",
@@ -136,96 +182,11 @@ function getExtension(photo: Photo): string {
   );
 }
 
-/**
- * fflate calls back synchronously and the sink writes asynchronously, so
- * writes go through a promise chain. The writer waits for the chain after
- * each push. Thus at most one input chunk is in memory at a time.
- */
-async function writeProjectZip(
-  document: GalleryDocument,
-  write: WriteChunk,
-  onProgress?: (progress: SerializeProgress) => void
-): Promise<void> {
-  const photos = Object.values(document.photos);
-  const total =
-    photos.reduce((sum, photo) => sum + photo.file.size, 0) +
-    document.audioTracks.reduce((sum, track) => sum + track.file.size, 0);
-  let current = 0;
-
-  const projectData: ProjectFile = {
-    audioTracks: document.audioTracks.map(serializeAudioTrack),
-    createdAt: new Date().toISOString(),
-    photos: photos.map(serializePhoto),
-    settings: document.settings,
-    slides: document.slides,
-    updatedAt: new Date().toISOString(),
-    version: PROJECT_FILE_VERSION,
-  };
-
-  let pending = Promise.resolve();
-  let zipError: Error | null = null;
-  const zip = new Zip((err, chunk) => {
-    if (err) {
-      zipError = err;
-      return;
-    }
-    pending = pending.then(() => write(chunk as Uint8Array<ArrayBuffer>));
-  });
-  const flush = async () => {
-    await pending;
-    if (zipError) throw zipError;
-  };
-
-  const addDeflated = (name: string, text: string) => {
-    const entry = new ZipDeflate(name, { level: 6 });
-    zip.add(entry);
-    entry.push(strToU8(text), true);
-    return flush();
-  };
-
-  const addStored = async (
-    name: string,
-    stream: ReadableStream<Uint8Array>
-  ) => {
-    const entry = new ZipPassThrough(name);
-    zip.add(entry);
-    const reader = stream.getReader();
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        entry.push(value);
-        await flush();
-        current = Math.min(current + value.byteLength, total);
-        onProgress?.({ current, status: "serializing", total });
-      }
-    } catch (error) {
-      reader.cancel(error).catch(() => {});
-      throw error;
-    }
-    entry.push(new Uint8Array(0), true);
-    await flush();
-  };
-
-  await addDeflated("project.json", JSON.stringify(projectData, null, 2));
-
-  for (const photo of photos) {
-    await addStored(
-      `photos/${photo.id}${getExtension(photo)}`,
-      photo.file.stream()
-    );
-    if (photo.thumbnail) {
-      await addDeflated(`photos/${photo.id}.thumb`, photo.thumbnail);
-    }
-  }
-
-  for (const track of document.audioTracks) {
-    await addStored(
-      `audio/${track.id}${audioExtension(track.file)}`,
-      track.file.stream()
-    );
-  }
-
-  zip.end();
-  await flush();
+function mediaBytes(document: GalleryDocument): number {
+  return (
+    Object.values(document.photos).reduce(
+      (sum, photo) => sum + photo.file.size,
+      0
+    ) + document.audioTracks.reduce((sum, track) => sum + track.file.size, 0)
+  );
 }

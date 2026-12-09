@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { makeAudioTrack, makePhoto } from "@/test/fixtures";
 import { DEFAULT_PROJECT_SETTINGS } from "@/types";
+import { StoredZip } from "@/utils/storedZip";
 
 import { deserializeProject, restorePhotoMetadata } from "./deserialize";
 import {
@@ -120,7 +121,8 @@ describe("project files", () => {
     expect(writable.abort).not.toHaveBeenCalled();
     expect(writable.write.mock.calls.length).toBeGreaterThan(2);
     expect(state.maxInFlight).toBe(1);
-    const total = bytes.byteLength + track.file.size;
+    const written = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+    const total = bytes.byteLength + track.file.size + written;
     expect(progress).toHaveBeenLastCalledWith({
       current: total,
       status: "serializing",
@@ -151,6 +153,34 @@ describe("project files", () => {
     URL.revokeObjectURL(photo.url);
 
     expect(chunks).toHaveLength(4);
+    expect(writable.abort).toHaveBeenCalledOnce();
+    expect(writable.close).not.toHaveBeenCalled();
+  });
+
+  it("abort the writable when the zip can not be read while it is written", async () => {
+    const photo = photoWithBytes("v1", new Uint8Array(10));
+    URL.revokeObjectURL(photo.url);
+    const unreadable = new Blob(["zip"]);
+    vi.spyOn(unreadable, "stream").mockReturnValue(
+      new ReadableStream({
+        pull(controller) {
+          controller.error(new Error("File changed"));
+        },
+      })
+    );
+    vi.spyOn(StoredZip.prototype, "finish").mockReturnValue(unreadable);
+    const { writable } = fakeWritable();
+
+    await expect(
+      serializeProjectTo(writable, {
+        audioTracks: [],
+        photos: { [photo.id]: photo },
+        settings: DEFAULT_PROJECT_SETTINGS,
+        slides: [],
+      })
+    ).rejects.toThrow("File changed");
+    vi.restoreAllMocks();
+
     expect(writable.abort).toHaveBeenCalledOnce();
     expect(writable.close).not.toHaveBeenCalled();
   });
