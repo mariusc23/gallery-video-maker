@@ -1,14 +1,18 @@
+import {
+  FieldDescription,
+  FieldLabel,
+  Field as FieldRoot,
+} from "@mariusc23/react/field";
+import { Switch } from "@mariusc23/react/switch";
+import { field } from "@mariusc23/recipes/field";
+import { label as labelRecipe } from "@mariusc23/recipes/label";
+import { cn } from "@mariusc23/recipes/utils";
 import { createContext, type ReactNode, use } from "react";
-
-import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
 
 interface FieldProps {
   children: ReactNode;
   className?: string;
-  htmlFor?: string;
   label: ReactNode;
-  value?: ReactNode;
 }
 
 interface PanelProps {
@@ -26,23 +30,39 @@ interface PanelSectionProps {
   title?: ReactNode;
 }
 
+interface SwitchFieldProps {
+  checked: boolean;
+  disabled?: boolean;
+  hint?: ReactNode;
+  label: ReactNode;
+  onChange: () => void;
+}
+
 const HeaderEnd = createContext<ReactNode>(null);
 
-export function Field({
+export function Field({ children, className, label }: FieldProps) {
+  return (
+    <FieldRoot className={className}>
+      <FieldLabel>{label}</FieldLabel>
+      {children}
+    </FieldRoot>
+  );
+}
+
+// A Field names one control. Use this for content with several controls, or
+// for a control that has its own name.
+export function FieldGroup({
   children,
   className,
-  htmlFor,
   label,
   value,
-}: FieldProps) {
+}: FieldProps & { value?: ReactNode }) {
   return (
-    <div className={cn("space-y-2", className)}>
-      <div className="flex items-center justify-between gap-2">
-        <Label className="text-xs" htmlFor={htmlFor}>
-          {label}
-        </Label>
+    <div className={cn(field.root, className)}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className={labelRecipe}>{label}</span>
         {value !== undefined && (
-          <span className="text-muted-foreground text-xs tabular-nums">
+          <span className="text-muted-foreground text-right text-sm tabular-nums">
             {value}
           </span>
         )}
@@ -96,7 +116,7 @@ export function Panel({
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
         {children}
       </div>
-      {footer && <div className="bg-panel shrink-0 border-t p-3">{footer}</div>}
+      {footer && <div className="shrink-0 border-t p-3">{footer}</div>}
     </div>
   );
 }
@@ -119,17 +139,37 @@ export function PanelSection({
 }: PanelSectionProps) {
   return (
     <section
-      className={cn("space-y-3 border-b px-4 py-4 last:border-b-0", className)}
+      className={cn("space-y-4 border-b px-4 py-4 last:border-b-0", className)}
     >
       {(title || action) && (
         <div className="flex min-h-6 items-center justify-between gap-2">
-          <h3 className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
-            {title}
-          </h3>
+          <h3 className="text-sm font-semibold">{title}</h3>
           {action}
         </div>
       )}
       {children}
     </section>
+  );
+}
+
+export function SwitchField({
+  checked,
+  disabled,
+  hint,
+  label,
+  onChange,
+}: SwitchFieldProps) {
+  return (
+    <FieldRoot disabled={disabled}>
+      <div className="flex items-center justify-between gap-2">
+        <FieldLabel>{label}</FieldLabel>
+        <Switch checked={checked} onCheckedChange={onChange} />
+      </div>
+      {hint && (
+        <FieldDescription className="text-xs leading-relaxed">
+          {hint}
+        </FieldDescription>
+      )}
+    </FieldRoot>
   );
 }

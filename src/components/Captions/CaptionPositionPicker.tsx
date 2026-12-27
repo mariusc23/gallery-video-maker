@@ -1,6 +1,6 @@
 import type { CaptionPosition } from "@/types";
 
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { OptionSwitch } from "@/components/Layout/OptionSwitch";
 
 const POSITIONS: { label: string; value: CaptionPosition }[] = [
   { label: "Top", value: "top" },
@@ -18,7 +18,7 @@ export function CaptionPositionPicker({
   value,
 }: CaptionPositionPickerProps) {
   return (
-    <SegmentedControl
+    <OptionSwitch
       aria-label="Caption position"
       onChange={onChange}
       options={POSITIONS}

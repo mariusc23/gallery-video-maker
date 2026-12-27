@@ -1,5 +1,5 @@
-import { Field, Hint } from "@/components/Layout/Panel";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { OptionSwitch } from "@/components/Layout/OptionSwitch";
+import { FieldGroup, Hint } from "@/components/Layout/Panel";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 const PULSE_OPTIONS = [
@@ -23,8 +23,8 @@ export function BeatPulseControl() {
   );
 
   return (
-    <Field label="Pulse on the beat">
-      <SegmentedControl
+    <FieldGroup label="Pulse on the beat">
+      <OptionSwitch
         aria-label="Pulse on the beat"
         disabled={!hasBeats}
         onChange={(value) => updateSettings({ beatPulse: Number(value) })}
@@ -36,6 +36,6 @@ export function BeatPulseControl() {
           ? "Zooms the whole frame in a little on each beat."
           : "Detect the beats of a song first."}
       </Hint>
-    </Field>
+    </FieldGroup>
   );
 }

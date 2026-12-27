@@ -3,6 +3,13 @@ import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // A package that Vite finds during a run is bundled again, with a second
+  // copy of React.
+  optimizeDeps: {
+    entries: ["src/**/*.browser.test.{ts,tsx}"],
+    // Only a worker imports it, and Vite does not scan workers.
+    include: ["libheif-js/libheif-wasm/libheif-bundle.mjs"],
+  },
   plugins: [react()],
   resolve: {
     alias: { "@": `${import.meta.dirname}/src` },

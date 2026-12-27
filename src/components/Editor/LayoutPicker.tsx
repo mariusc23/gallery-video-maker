@@ -1,6 +1,6 @@
-import type { CollageLayout } from "@/types";
+import { cn } from "@mariusc23/recipes/utils";
 
-import { cn } from "@/lib/utils";
+import type { CollageLayout } from "@/types";
 
 interface LayoutPickerProps {
   aspect: number;
@@ -28,8 +28,8 @@ export function LayoutPicker({
             aria-checked={isActive}
             aria-label={`${layout.name}, ${layout.photoCount} ${layout.photoCount === 1 ? "photo" : "photos"}`}
             className={cn(
-              "hover:border-primary/50 focus-visible:ring-ring/50 rounded-md border p-1 transition-colors outline-none focus-visible:ring-2",
-              isActive && "border-primary bg-primary/8 ring-primary ring-1"
+              "hover:bg-accent/50 focus-visible:border-ring focus-visible:ring-ring/40 cursor-pointer rounded-md border p-1 transition-colors outline-none focus-visible:ring-3",
+              isActive && "border-primary bg-accent"
             )}
             key={layout.id}
             onClick={() => onChange(layout.id)}
@@ -53,7 +53,7 @@ export function LayoutPicker({
                   <div
                     className={cn(
                       "h-full w-full rounded-[2px]",
-                      isActive ? "bg-primary/70" : "bg-muted-foreground/30"
+                      isActive ? "bg-primary" : "bg-muted-foreground/30"
                     )}
                   />
                 </div>

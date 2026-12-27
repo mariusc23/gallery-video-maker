@@ -1,3 +1,12 @@
+import { Button } from "@mariusc23/react/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@mariusc23/react/dialog";
+import { Slider } from "@mariusc23/react/slider";
+import { Toggle } from "@mariusc23/react/toggle";
 import { Crosshair } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -8,15 +17,6 @@ import {
   MotionControls,
   type MotionTarget,
 } from "@/components/Motion/MotionControls";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Slider } from "@/components/ui/slider";
 import { beginPointerGesture, recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { BASE_FPS, clipRange } from "@/utils/clipTiming";
@@ -157,7 +157,7 @@ export function CropPositionEditor({
     setDraft(null);
   };
 
-  const handleZoom = ([scale]: number[]) => {
+  const handleZoom = (scale: number) => {
     recordChange(
       "Zoom photo",
       () => onUpdate({ scale: scale === 1 ? undefined : scale }),
@@ -170,15 +170,17 @@ export function CropPositionEditor({
   };
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent
-        className="max-w-lg"
-        onEscapeKeyDown={(event) => {
-          if (!pickingSubject) return;
-          event.preventDefault();
+    <Dialog
+      onOpenChange={(next, details) => {
+        if (pickingSubject && details.reason === "escape-key") {
           setPickingSubject(false);
-        }}
-      >
+        } else {
+          onOpenChange(next);
+        }
+      }}
+      open={open}
+    >
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
             {motion
@@ -271,15 +273,15 @@ export function CropPositionEditor({
           </div>
 
           <div className="flex items-center gap-2">
-            <Button
-              aria-pressed={pickingSubject}
-              onClick={() => setPickingSubject(!pickingSubject)}
+            <Toggle
+              onPressedChange={setPickingSubject}
+              pressed={pickingSubject}
               size="sm"
-              variant={pickingSubject ? "secondary" : "outline"}
+              variant="outline"
             >
               <Crosshair />
               Set subject
-            </Button>
+            </Toggle>
             {photo.subject && (
               <Button
                 onClick={() => setPhotoSubject(photo.id, undefined)}
@@ -292,23 +294,16 @@ export function CropPositionEditor({
           </div>
 
           {!motion && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label>Zoom</Label>
-                <span className="text-muted-foreground text-sm">
-                  {still.scale.toFixed(2)}×
-                </span>
-              </div>
-              <Slider
-                aria-label="Zoom"
-                max={MAX_MOTION_SCALE}
-                min={1}
-                onPointerDown={() => beginPointerGesture("Zoom photo")}
-                onValueChange={handleZoom}
-                step={0.01}
-                value={[still.scale]}
-              />
-            </div>
+            <Slider
+              formatValue={(scale) => `${scale.toFixed(2)}×`}
+              label="Zoom"
+              max={MAX_MOTION_SCALE}
+              min={1}
+              onPointerDownCapture={() => beginPointerGesture("Zoom photo")}
+              onValueChange={handleZoom}
+              step={0.01}
+              value={still.scale}
+            />
           )}
 
           <MotionControls

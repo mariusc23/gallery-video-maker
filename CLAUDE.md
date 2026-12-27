@@ -24,13 +24,13 @@ Gallery Video Maker is a React app for creating slideshow videos from photos wit
 - React 19 + TypeScript + Vite (rolldown-vite)
 - Zustand for state management
 - Remotion for video rendering/preview
-- Tailwind CSS 4 + Radix UI components
+- Tailwind CSS 4 + partake (`@mariusc23/react`, `@mariusc23/recipes`), the shared UI library built on Base UI
 - MediaPipe for face detection
 - dnd-kit for drag-and-drop
 
 ### Key Directories
 
-- `src/components/` - React UI components organized by feature (Editor, Export, MediaLibrary, Preview, Timeline, ui)
+- `src/components/` - React UI components organized by feature (Editor, Export, Layout, MediaLibrary, Preview, Timeline)
 - `src/store/useGalleryStore.ts` - Central Zustand store, assembled from slices in `src/store/slices/`
 - `src/remotion/` - Remotion video composition and slide rendering
 - `src/export/` - Canvas-based video export logic
@@ -59,7 +59,15 @@ const addPhotos = useGalleryStore((state) => state.addPhotos);
 
 ### UI Components
 
-UI primitives in `src/components/ui/` wrap Radix UI with Tailwind styling. Use existing components (Button, Dialog, Select, Slider, etc.) rather than creating new ones.
+Buttons, dialogs, selects, sliders, menus and toasts come from partake. Import them directly from `@mariusc23/react/<name>` and `cn` from `@mariusc23/recipes/utils`. Do not wrap or copy them. The docs are at https://partake.m23.io.
+
+- `src/index.css` imports partake's styles. Use its tokens (`bg-card`, `text-muted-foreground`, `text-destructive`, `chart-3` for music), not palette colors. The colors and fonts of the video are content: they stay in `src/data/` and `src/remotion/`.
+- `src/components/Layout/` has the parts that partake does not have: `OptionSwitch` (full-width segmented control from an options list), `Panel` with its fields, `DropButton` and `ResizeHandle`.
+- partake is built on Base UI, not Radix. Use `render`, not `asChild`. `Select` needs `items` to show labels.
+- Start an undo gesture on a slider with `onPointerDownCapture`. Base UI sets the first value in its own `pointerdown` handler, before the event bubbles.
+- Give a `Slider` its `label` and `formatValue`. Do not put it in a `Field`.
+- Ask a yes or no question with `confirm()` from `@mariusc23/react/alert-dialog`.
+- Show a toast with `showToast` or `notifyChange` from `src/app/`.
 
 ## Code Style
 

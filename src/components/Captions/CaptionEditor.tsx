@@ -1,16 +1,25 @@
+import { Button } from "@mariusc23/react/button";
+import { Input } from "@mariusc23/react/input";
+import { Label } from "@mariusc23/react/label";
 import { X } from "lucide-react";
 
 import type { Slide, SlideCaption } from "@/types";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { OptionSwitch } from "@/components/Layout/OptionSwitch";
 import { isTitleSlide } from "@/data/layouts";
 import { recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 import { CaptionPositionPicker } from "./CaptionPositionPicker";
 import { ColorField } from "./ColorField";
+
+const EMPHASES: {
+  label: string;
+  value: NonNullable<SlideCaption["emphasis"]>;
+}[] = [
+  { label: "Caption size", value: "caption" },
+  { label: "Title size", value: "title" },
+];
 
 interface CaptionEditorProps {
   slide: Slide;
@@ -57,17 +66,15 @@ export function CaptionEditor({ slide }: CaptionEditorProps) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <Label className="text-xs" htmlFor={`caption-${slide.id}`}>
-          Text
-        </Label>
+        <Label htmlFor={`caption-${slide.id}`}>Text</Label>
         {caption && !isTitle && (
           <Button
-            className="text-muted-foreground -my-1 h-6 px-2 text-xs"
+            className="-my-1"
             onClick={removeCaption}
-            size="sm"
+            size="xs"
             variant="ghost"
           >
-            <X className="mr-1 h-3 w-3" />
+            <X />
             Remove
           </Button>
         )}
@@ -97,28 +104,16 @@ export function CaptionEditor({ slide }: CaptionEditorProps) {
         value={caption?.subtitle ?? ""}
       />
       {caption && !isTitle && (
-        <div aria-label="Caption size" className="flex gap-2" role="group">
-          {(["caption", "title"] as const).map((emphasis) => (
-            <Button
-              aria-pressed={(caption.emphasis ?? "caption") === emphasis}
-              className="h-7 flex-1 text-xs"
-              key={emphasis}
-              onClick={() =>
-                editCaption("Change caption size", {
-                  emphasis: emphasis === "title" ? "title" : undefined,
-                })
-              }
-              size="sm"
-              variant={
-                (caption.emphasis ?? "caption") === emphasis
-                  ? "default"
-                  : "outline"
-              }
-            >
-              {emphasis === "title" ? "Title size" : "Caption size"}
-            </Button>
-          ))}
-        </div>
+        <OptionSwitch
+          aria-label="Caption size"
+          onChange={(emphasis) =>
+            editCaption("Change caption size", {
+              emphasis: emphasis === "title" ? "title" : undefined,
+            })
+          }
+          options={EMPHASES}
+          value={caption.emphasis ?? "caption"}
+        />
       )}
       <CaptionPositionPicker
         onChange={(position) => editCaption("Move caption", { position })}
@@ -132,7 +127,6 @@ export function CaptionEditor({ slide }: CaptionEditorProps) {
         >
           {slide.backgroundColor && (
             <Button
-              className="h-7 px-2 text-xs"
               onClick={() => setBackground(undefined)}
               size="sm"
               variant="ghost"

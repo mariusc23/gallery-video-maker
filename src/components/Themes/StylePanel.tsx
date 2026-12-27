@@ -1,26 +1,39 @@
-import { Check } from "lucide-react";
-import { useState } from "react";
-
-import type { Backdrop, CaptionStyle } from "@/types";
-
-import { notifyChange } from "@/app/notify";
-import { dismissToast } from "@/app/toasts";
-import { ColorField } from "@/components/Captions/ColorField";
-import { Field, Hint, Panel, PanelSection } from "@/components/Layout/Panel";
-import { Button } from "@/components/ui/button";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Badge } from "@mariusc23/react/badge";
+import { Button } from "@mariusc23/react/button";
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@mariusc23/react/item";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { Slider } from "@/components/ui/slider";
+} from "@mariusc23/react/select";
+import { Slider } from "@mariusc23/react/slider";
+import { toast } from "@mariusc23/react/toast";
+import { useState } from "react";
+
+import type { Backdrop, CaptionStyle } from "@/types";
+
+import { notifyChange } from "@/app/notify";
+import { ColorField } from "@/components/Captions/ColorField";
+import { OptionSwitch } from "@/components/Layout/OptionSwitch";
+import {
+  Field,
+  FieldGroup,
+  Hint,
+  Panel,
+  PanelSection,
+  SwitchField,
+} from "@/components/Layout/Panel";
 import { CAPTION_FONTS } from "@/data/captionFonts";
 import { frameAspect } from "@/data/layouts";
 import { findTheme, type Theme, THEMES } from "@/data/themes";
-import { cn } from "@/lib/utils";
 import {
   beginPointerGesture,
   lastChange,
@@ -41,7 +54,7 @@ const BACKDROPS: { label: string; value: Backdrop }[] = [
 interface ThemePreview {
   change: object;
   themeId: string;
-  toastId: number;
+  toastId: string;
 }
 
 export function StylePanel() {
@@ -62,6 +75,10 @@ function CaptionSection() {
   const isCustomFont = !CAPTION_FONTS.some(
     (font) => font.family === style.fontFamily
   );
+  const fonts = [
+    ...(isCustomFont ? [{ label: "Theme font", value: style.fontFamily }] : []),
+    ...CAPTION_FONTS.map((font) => ({ label: font.label, value: font.family })),
+  ];
   const updateStyle = (updates: Partial<CaptionStyle>) =>
     updateSettings({ captionStyle: { ...style, ...updates } });
 
@@ -69,19 +86,19 @@ function CaptionSection() {
     <PanelSection title="Captions and titles">
       <Field label="Font">
         <Select
-          onValueChange={(fontFamily) => updateStyle({ fontFamily })}
+          items={fonts}
+          onValueChange={(fontFamily) =>
+            fontFamily && updateStyle({ fontFamily })
+          }
           value={style.fontFamily}
         >
-          <SelectTrigger aria-label="Caption font" className="w-full" size="sm">
+          <SelectTrigger className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {isCustomFont && (
-              <SelectItem value={style.fontFamily}>Theme font</SelectItem>
-            )}
-            {CAPTION_FONTS.map((font) => (
-              <SelectItem key={font.family} value={font.family}>
-                <span style={{ fontFamily: font.family }}>{font.label}</span>
+            {fonts.map((font) => (
+              <SelectItem key={font.value} value={font.value}>
+                <span style={{ fontFamily: font.value }}>{font.label}</span>
               </SelectItem>
             ))}
           </SelectContent>
@@ -92,31 +109,26 @@ function CaptionSection() {
         onChange={(color) => updateStyle({ color })}
         value={style.color}
       />
-      <Field label="Size" value={`${Math.round(style.scale * 100)}%`}>
-        <Slider
-          aria-label="Caption size"
-          max={2}
-          min={0.5}
-          onPointerDown={() => beginPointerGesture("Change caption size")}
-          onValueChange={([scale]) => updateStyle({ scale })}
-          step={0.05}
-          value={[style.scale]}
-        />
-      </Field>
-      <div className="grid grid-cols-2 gap-2">
-        <ToggleButton
-          onClick={() => updateStyle({ shadow: !style.shadow })}
-          pressed={style.shadow}
-        >
-          Shadow
-        </ToggleButton>
-        <ToggleButton
-          onClick={() => updateStyle({ background: !style.background })}
-          pressed={style.background ?? false}
-        >
-          Text box
-        </ToggleButton>
-      </div>
+      <Slider
+        formatValue={(scale) => `${Math.round(scale * 100)}%`}
+        label="Size"
+        max={2}
+        min={0.5}
+        onPointerDownCapture={() => beginPointerGesture("Change caption size")}
+        onValueChange={(scale) => updateStyle({ scale })}
+        step={0.05}
+        value={style.scale}
+      />
+      <SwitchField
+        checked={style.shadow}
+        label="Shadow"
+        onChange={() => updateStyle({ shadow: !style.shadow })}
+      />
+      <SwitchField
+        checked={style.background ?? false}
+        label="Text box"
+        onChange={() => updateStyle({ background: !style.background })}
+      />
     </PanelSection>
   );
 }
@@ -132,14 +144,14 @@ function LookSection() {
         onChange={(backgroundColor) => updateSettings({ backgroundColor })}
         value={settings.backgroundColor}
       />
-      <Field label="Around fitted photos">
-        <SegmentedControl
+      <FieldGroup label="Around fitted photos">
+        <OptionSwitch
           aria-label="Around fitted photos"
           onChange={(backdrop) => updateSettings({ backdrop })}
           options={BACKDROPS}
           value={settings.backdrop}
         />
-      </Field>
+      </FieldGroup>
       <PercentSlider
         gestureLabel="Change photo spacing"
         label="Space between photos"
@@ -172,20 +184,18 @@ function PercentSlider({
   value: number;
 }) {
   return (
-    <Field
+    <Slider
+      formatValue={(next) =>
+        next === 0 ? "None" : `${(next * 100).toFixed(1)}%`
+      }
       label={label}
-      value={value === 0 ? "None" : `${(value * 100).toFixed(1)}%`}
-    >
-      <Slider
-        aria-label={label}
-        max={max}
-        min={0}
-        onPointerDown={() => beginPointerGesture(gestureLabel)}
-        onValueChange={([next]) => onChange(next)}
-        step={0.0025}
-        value={[value]}
-      />
-    </Field>
+      max={max}
+      min={0}
+      onPointerDownCapture={() => beginPointerGesture(gestureLabel)}
+      onValueChange={onChange}
+      step={0.0025}
+      value={value}
+    />
   );
 }
 
@@ -203,32 +213,29 @@ function ThemeOption({
   theme: Theme;
 }) {
   return (
-    <button
-      aria-pressed={isChosen}
-      className={cn(
-        "hover:bg-accent flex items-center gap-3 rounded-lg border border-transparent p-1.5 text-left transition-colors",
-        isChosen && "border-primary bg-accent ring-primary ring-1"
-      )}
-      onClick={onChoose}
+    <Item
+      className="flex-nowrap gap-3 p-1.5 text-left"
+      render={
+        <button aria-pressed={isChosen} onClick={onChoose} type="button" />
+      }
+      selected={isChosen}
+      size="sm"
       title={themeSummary(theme)}
-      type="button"
+      variant="outline"
     >
-      <ThemeSwatch aspect={aspect} height={40} theme={theme} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 text-sm font-medium">
+      <ItemMedia>
+        <ThemeSwatch aspect={aspect} height={40} theme={theme} />
+      </ItemMedia>
+      <ItemContent className="gap-0.5">
+        <ItemTitle>
           {theme.name}
-          {isCurrent && (
-            <span className="text-primary flex items-center gap-0.5 text-[10px] font-semibold">
-              <Check className="size-3" strokeWidth={3} />
-              In use
-            </span>
-          )}
-        </div>
-        <div className="text-muted-foreground truncate text-xs">
+          {isCurrent && <Badge variant="secondary">In use</Badge>}
+        </ItemTitle>
+        <ItemDescription className="line-clamp-1 text-xs">
           {theme.description}
-        </div>
-      </div>
-    </button>
+        </ItemDescription>
+      </ItemContent>
+    </Item>
   );
 }
 
@@ -253,7 +260,7 @@ function ThemeSection() {
   const revert = () => {
     if (!livePreview) return;
     undoChange(livePreview.change);
-    dismissToast(livePreview.toastId);
+    toast.close(livePreview.toastId);
     setPreview(null);
   };
 
@@ -288,7 +295,7 @@ function ThemeSection() {
         ))}
       </div>
       {previewed ? (
-        <div className="bg-accent/60 space-y-2 rounded-lg p-2.5">
+        <div className="bg-muted space-y-2 rounded-lg p-2.5">
           <Hint>
             {previewed.name} now sets the background, captions, slide length,
             transitions and motion of every slide.
@@ -331,27 +338,4 @@ function themeSummary(theme: Theme): string {
     : `${(theme.slideDuration / 30).toFixed(1)} s`;
   const motion = theme.motion === "none" ? "no" : theme.motion;
   return `${length} · ${theme.transitionTypes.join(", ")} · ${motion} motion`;
-}
-
-function ToggleButton({
-  children,
-  onClick,
-  pressed,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  pressed: boolean;
-}) {
-  return (
-    <Button
-      aria-pressed={pressed}
-      className={cn(pressed && "ring-primary/40 ring-1")}
-      onClick={onClick}
-      size="sm"
-      variant={pressed ? "secondary" : "outline"}
-    >
-      {pressed && <Check />}
-      {children}
-    </Button>
-  );
 }

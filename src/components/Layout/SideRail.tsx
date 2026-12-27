@@ -1,7 +1,8 @@
-import { Images, LoaderCircle, Music, Palette } from "lucide-react";
+import { Spinner } from "@mariusc23/react/spinner";
+import { cn } from "@mariusc23/recipes/utils";
+import { Images, Music, Palette } from "lucide-react";
 
 import { type SidePanel, togglePanel, useWorkspace } from "@/app/workspace";
-import { cn } from "@/lib/utils";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 export function SideRail() {
@@ -16,7 +17,7 @@ export function SideRail() {
   return (
     <nav
       aria-label="Panels"
-      className="bg-background flex w-16 shrink-0 flex-col items-center gap-1 border-r py-2"
+      className="bg-sidebar flex w-16 shrink-0 flex-col items-center gap-1 border-r py-2"
     >
       <RailButton
         badge={mediaCount}
@@ -63,7 +64,7 @@ function RailButton({
     <button
       aria-pressed={isActive}
       className={cn(
-        "group text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 relative flex w-13 flex-col items-center gap-1 rounded-lg py-2 text-[10px] font-medium transition-colors outline-none focus-visible:ring-2",
+        "group text-muted-foreground hover:text-foreground focus-visible:ring-ring/40 relative flex w-13 cursor-pointer flex-col items-center gap-1 rounded-md py-2 text-xs font-medium transition-colors outline-none focus-visible:ring-3",
         isActive && "text-foreground"
       )}
       onClick={() => togglePanel(value)}
@@ -74,19 +75,19 @@ function RailButton({
     >
       <span
         className={cn(
-          "group-hover:bg-accent flex h-8 w-10 items-center justify-center rounded-lg transition-colors",
-          isActive && "bg-primary/12 text-primary group-hover:bg-primary/18"
+          "group-hover:bg-sidebar-accent flex h-8 w-10 items-center justify-center rounded-md transition-colors",
+          isActive && "bg-sidebar-accent"
         )}
       >
         {busy ? (
-          <LoaderCircle className="size-4.5 animate-spin" />
+          <Spinner aria-hidden className="size-4.5" />
         ) : (
           <Icon className="size-4.5" />
         )}
       </span>
       {label}
       {badge !== undefined && badge > 0 && (
-        <span className="bg-muted text-foreground ring-background absolute top-1 right-0.5 z-10 min-w-4 rounded-full px-1 text-[9px] leading-4 tabular-nums ring-2">
+        <span className="bg-primary text-primary-foreground ring-sidebar absolute top-1 right-0.5 z-10 min-w-4 rounded-full px-1 text-[10px] leading-4 tabular-nums ring-2">
           {badge > 999 ? "999+" : badge}
         </span>
       )}

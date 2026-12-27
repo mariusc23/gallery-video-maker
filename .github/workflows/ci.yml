@@ -24,6 +24,10 @@ jobs:
         with:
           cache: npm
           node-version: lts/*
+      - name: Read the private partake packages
+        env:
+          TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
+        run: echo "//npm.pkg.github.com/:_authToken=${TOKEN}" >> ~/.npmrc
       - run: npm ci
       - run: npm run lint
       - run: npm run format:check
@@ -41,6 +45,10 @@ jobs:
         with:
           cache: npm
           node-version: lts/*
+      - name: Read the private partake packages
+        env:
+          TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
+        run: echo "//npm.pkg.github.com/:_authToken=${TOKEN}" >> ~/.npmrc
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser

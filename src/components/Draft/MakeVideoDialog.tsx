@@ -1,12 +1,5 @@
-import { Loader2, Music, Plus, Wand2 } from "lucide-react";
-import { useRef, useState } from "react";
-
-import type { AspectRatioId } from "@/types";
-
-import { AUDIO_FILE_ACCEPT, isAudioFile } from "@/audio/audioFiles";
-import { TitlePlacement } from "@/components/Captions/TitlePlacement";
-import { ThemeSwatch } from "@/components/Themes/ThemeSwatch";
-import { Button } from "@/components/ui/button";
+import { Button } from "@mariusc23/react/button";
+import { Checkbox } from "@mariusc23/react/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -14,20 +7,29 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+} from "@mariusc23/react/dialog";
+import { Fieldset } from "@mariusc23/react/fieldset";
+import { Label } from "@mariusc23/react/label";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { Slider } from "@/components/ui/slider";
+} from "@mariusc23/react/select";
+import { Slider } from "@mariusc23/react/slider";
+import { cn } from "@mariusc23/recipes/utils";
+import { Music, Plus, Wand2 } from "lucide-react";
+import { useRef, useState } from "react";
+
+import { AUDIO_FILE_ACCEPT, isAudioFile } from "@/audio/audioFiles";
+import { TitlePlacement } from "@/components/Captions/TitlePlacement";
+import { OptionSwitch } from "@/components/Layout/OptionSwitch";
+import { Field, FieldGroup, Hint } from "@/components/Layout/Panel";
+import { ThemeSwatch } from "@/components/Themes/ThemeSwatch";
 import { ASPECT_OPTIONS } from "@/data/aspectRatios";
 import { frameAspect } from "@/data/layouts";
 import { findTheme, type Theme, THEMES } from "@/data/themes";
-import { cn } from "@/lib/utils";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { BASE_FPS } from "@/utils/clipTiming";
 import {
@@ -38,12 +40,29 @@ import {
 
 import { makeVideo, type MakeVideoStep } from "./makeVideo";
 
+const TITLE_OPTIONS: {
+  label: string;
+  needsPlaces?: boolean;
+  value: DraftChoices["titles"];
+}[] = [
+  { label: "One per day", value: "day" },
+  {
+    label: "Per day, with place names",
+    needsPlaces: true,
+    value: "dayAndPlace",
+  },
+  { label: "None", value: "none" },
+];
+
 interface MakeVideoDialogProps {
   onOpenChange: (open: boolean) => void;
   open: boolean;
 }
 
-const BEATS_PER_SLIDE = [1, 2, 4, 8];
+const BEATS_PER_SLIDE = ["1", "2", "4", "8"].map((value) => ({
+  label: value,
+  value,
+}));
 const MIN_SLIDE_SECONDS = 1;
 const MAX_SLIDE_SECONDS = 6;
 
@@ -75,6 +94,9 @@ export function MakeVideoDialog({ onOpenChange, open }: MakeVideoDialogProps) {
 
   const items = Object.values(photos);
   const hasLocations = items.some((photo) => photo.location);
+  const titleOptions = TITLE_OPTIONS.filter(
+    (option) => hasLocations || !option.needsPlaces
+  );
   const leftOut = chooseDraftPhotos(items, choices);
   const update = (changes: Partial<DraftChoices>) =>
     setChoices((current) => ({ ...current, ...changes }));
@@ -97,7 +119,7 @@ export function MakeVideoDialog({ onOpenChange, open }: MakeVideoDialogProps) {
       onOpenChange={(next) => step === null && onOpenChange(next)}
       open={open}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Make a video</DialogTitle>
           <DialogDescription>
@@ -108,18 +130,21 @@ export function MakeVideoDialog({ onOpenChange, open }: MakeVideoDialogProps) {
           </DialogDescription>
         </DialogHeader>
 
-        <fieldset className="space-y-5" disabled={step !== null}>
-          <div className="space-y-2">
-            <Label>Theme</Label>
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+        <Fieldset className="space-y-5" disabled={step !== null}>
+          <FieldGroup label="Theme">
+            <div
+              aria-label="Theme"
+              className="grid grid-cols-3 gap-2 sm:grid-cols-5"
+              role="group"
+            >
               {THEMES.map((theme) => (
                 <button
                   aria-pressed={choices.themeId === theme.id}
                   className={cn(
-                    "flex flex-col items-center gap-1 rounded-md border p-1.5 text-xs",
+                    "focus-visible:border-ring focus-visible:ring-ring/40 flex cursor-pointer flex-col items-center gap-1 rounded-lg border p-1.5 text-xs font-medium transition-colors outline-none focus-visible:ring-3",
                     choices.themeId === theme.id
-                      ? "border-primary ring-primary ring-1"
-                      : "hover:bg-muted"
+                      ? "border-primary bg-accent"
+                      : "hover:bg-accent/50"
                   )}
                   key={theme.id}
                   onClick={() =>
@@ -136,30 +161,16 @@ export function MakeVideoDialog({ onOpenChange, open }: MakeVideoDialogProps) {
                 </button>
               ))}
             </div>
-          </div>
+          </FieldGroup>
 
-          <div className="space-y-2">
-            <Label>Frame</Label>
-            <div className="flex gap-2">
-              {ASPECT_OPTIONS.map((option) => (
-                <Button
-                  aria-pressed={choices.aspectRatio === option.value}
-                  className="flex-1"
-                  key={option.value}
-                  onClick={() =>
-                    update({ aspectRatio: option.value as AspectRatioId })
-                  }
-                  size="sm"
-                  type="button"
-                  variant={
-                    choices.aspectRatio === option.value ? "default" : "outline"
-                  }
-                >
-                  {option.label}
-                </Button>
-              ))}
-            </div>
-          </div>
+          <FieldGroup label="Frame">
+            <OptionSwitch
+              aria-label="Frame"
+              onChange={(aspectRatio) => update({ aspectRatio })}
+              options={ASPECT_OPTIONS}
+              value={choices.aspectRatio}
+            />
+          </FieldGroup>
 
           <MusicChoice trackNames={audioTracks.map((track) => track.name)} />
 
@@ -169,63 +180,57 @@ export function MakeVideoDialog({ onOpenChange, open }: MakeVideoDialogProps) {
                 Boolean(findTheme(choices.themeId)?.beatsPerSlide) &&
                 audioTracks.length > 0
               }
+              disabled={step !== null}
               onChange={(pace) => update({ pace })}
               pace={choices.pace}
             />
           )}
 
-          <div className="space-y-2">
-            <Label>Leave out</Label>
-            <div className="flex gap-2">
-              <Button
-                aria-pressed={choices.dropDuplicates}
-                className="flex-1"
-                onClick={() =>
-                  update({ dropDuplicates: !choices.dropDuplicates })
-                }
-                size="sm"
-                type="button"
-                variant={choices.dropDuplicates ? "default" : "outline"}
-              >
+          <FieldGroup label="Leave out">
+            <div
+              aria-label="Leave out"
+              className="flex flex-wrap gap-x-6 gap-y-2"
+              role="group"
+            >
+              <Label>
+                <Checkbox
+                  checked={choices.dropDuplicates}
+                  onCheckedChange={(dropDuplicates) =>
+                    update({ dropDuplicates })
+                  }
+                />
                 Near-duplicates
-              </Button>
-              <Button
-                aria-pressed={choices.dropBlurry}
-                className="flex-1"
-                onClick={() => update({ dropBlurry: !choices.dropBlurry })}
-                size="sm"
-                type="button"
-                variant={choices.dropBlurry ? "default" : "outline"}
-              >
+              </Label>
+              <Label>
+                <Checkbox
+                  checked={choices.dropBlurry}
+                  onCheckedChange={(dropBlurry) => update({ dropBlurry })}
+                />
                 Blurry photos
-              </Button>
+              </Label>
             </div>
-            <p className="text-muted-foreground text-xs">
+            <Hint>
               {leftOut.duplicates.length + leftOut.blurry.length > 0
                 ? `Leaves out ${describeLeftOut(leftOut.duplicates.length, leftOut.blurry.length)} of the photos analyzed so far. The best shot of each group stays.`
                 : "Photos are analyzed first, then the best shot of each group of near-duplicates stays."}
-            </p>
-          </div>
+            </Hint>
+          </FieldGroup>
 
-          <div className="space-y-2">
-            <Label>Titles</Label>
+          <Field label="Titles">
             <Select
-              onValueChange={(value) =>
-                update({ titles: value as DraftChoices["titles"] })
-              }
+              items={titleOptions}
+              onValueChange={(titles) => titles && update({ titles })}
               value={choices.titles}
             >
-              <SelectTrigger>
+              <SelectTrigger className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="day">One per day</SelectItem>
-                {hasLocations && (
-                  <SelectItem value="dayAndPlace">
-                    Per day, with place names
+                {titleOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
                   </SelectItem>
-                )}
-                <SelectItem value="none">None</SelectItem>
+                ))}
               </SelectContent>
             </Select>
             {choices.titles !== "none" && (
@@ -234,16 +239,13 @@ export function MakeVideoDialog({ onOpenChange, open }: MakeVideoDialogProps) {
                 value={choices.titlePlacement ?? "slide"}
               />
             )}
-          </div>
-        </fieldset>
+          </Field>
+        </Fieldset>
 
         {step && (
-          <p className="text-muted-foreground flex items-center gap-2 text-sm">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            {STEP_LABELS[step]}
-          </p>
+          <p className="text-muted-foreground text-sm">{STEP_LABELS[step]}</p>
         )}
-        {error && <p className="text-sm text-red-500">{error}</p>}
+        {error && <p className="text-destructive text-sm">{error}</p>}
 
         <DialogFooter>
           <Button
@@ -254,10 +256,11 @@ export function MakeVideoDialog({ onOpenChange, open }: MakeVideoDialogProps) {
             Cancel
           </Button>
           <Button
-            disabled={step !== null || items.length === 0}
+            disabled={items.length === 0}
+            loading={step !== null}
             onClick={() => void start()}
           >
-            <Wand2 className="mr-2 h-4 w-4" />
+            <Wand2 />
             {hasSlides ? "Replace timeline" : "Make video"}
           </Button>
         </DialogFooter>
@@ -295,8 +298,7 @@ function MusicChoice({ trackNames }: { trackNames: string[] }) {
   };
 
   return (
-    <div className="space-y-2">
-      <Label>Music</Label>
+    <FieldGroup label="Music">
       <div className="flex items-center gap-3">
         <Music className="text-muted-foreground h-4 w-4 shrink-0" />
         <span className="min-w-0 flex-1 text-sm">
@@ -305,22 +307,18 @@ function MusicChoice({ trackNames }: { trackNames: string[] }) {
             : "No music"}
         </span>
         <Button
-          disabled={isAdding}
+          loading={isAdding}
           onClick={() => inputRef.current?.click()}
           size="sm"
           type="button"
           variant="outline"
         >
-          {isAdding ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Plus className="h-4 w-4" />
-          )}
+          <Plus />
           Add a song
         </Button>
       </div>
       {failed.length > 0 && (
-        <p className="text-xs text-red-500">
+        <p className="text-destructive text-xs">
           Could not read {failed.join(", ")}
         </p>
       )}
@@ -335,65 +333,53 @@ function MusicChoice({ trackNames }: { trackNames: string[] }) {
         ref={inputRef}
         type="file"
       />
-    </div>
+    </FieldGroup>
   );
 }
 
 function PaceChoice({
   countsBeats,
+  disabled,
   onChange,
   pace,
 }: {
   countsBeats: boolean;
+  disabled: boolean;
   onChange: (pace: DraftPace) => void;
   pace: DraftPace;
 }) {
   if (countsBeats && pace.beatsPerSlide) {
     return (
-      <div className="space-y-2">
-        <Label>Beats per slide</Label>
-        <div className="flex gap-2">
-          {BEATS_PER_SLIDE.map((beats) => (
-            <Button
-              aria-pressed={pace.beatsPerSlide === beats}
-              className="flex-1"
-              key={beats}
-              onClick={() => onChange({ ...pace, beatsPerSlide: beats })}
-              size="sm"
-              type="button"
-              variant={pace.beatsPerSlide === beats ? "default" : "outline"}
-            >
-              {beats}
-            </Button>
-          ))}
-        </div>
-        <p className="text-muted-foreground text-xs">
-          Fewer beats make faster cuts.
-        </p>
-      </div>
+      <FieldGroup label="Beats per slide">
+        <OptionSwitch
+          aria-label="Beats per slide"
+          onChange={(beats) =>
+            onChange({ ...pace, beatsPerSlide: Number(beats) })
+          }
+          options={BEATS_PER_SLIDE}
+          value={String(pace.beatsPerSlide)}
+        />
+        <Hint>Fewer beats make faster cuts.</Hint>
+      </FieldGroup>
     );
   }
 
-  const seconds = pace.slideDuration / BASE_FPS;
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <Label htmlFor="make-video-pace">Seconds per slide</Label>
-        <span className="text-muted-foreground text-xs tabular-nums">
-          {seconds.toFixed(1)} s
-        </span>
-      </div>
-      <Slider
-        id="make-video-pace"
-        max={MAX_SLIDE_SECONDS}
-        min={MIN_SLIDE_SECONDS}
-        onValueChange={([value]) =>
-          onChange({ ...pace, slideDuration: Math.round(value * BASE_FPS) })
-        }
-        step={0.5}
-        value={[seconds]}
-      />
-    </div>
+    <Slider
+      disabled={disabled}
+      formatValue={(seconds) => `${seconds.toFixed(1)} s`}
+      label="Seconds per slide"
+      max={MAX_SLIDE_SECONDS}
+      min={MIN_SLIDE_SECONDS}
+      onValueChange={(seconds) =>
+        onChange({
+          ...pace,
+          slideDuration: Math.round(seconds * BASE_FPS),
+        })
+      }
+      step={0.5}
+      value={pace.slideDuration / BASE_FPS}
+    />
   );
 }
 

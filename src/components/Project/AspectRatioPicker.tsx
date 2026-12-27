@@ -1,37 +1,49 @@
-import { useState } from "react";
-
-import type { AspectRatioId } from "@/types";
-
 import {
   AlertDialog,
-  AlertDialogCancel,
+  AlertDialogClose,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+} from "@mariusc23/react/alert-dialog";
+import { Button } from "@mariusc23/react/button";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@mariusc23/react/select";
+import { useState } from "react";
+
+import type { AspectRatioId } from "@/types";
+
 import { ASPECT_OPTIONS, aspectLabel } from "@/data/aspectRatios";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
-export function AspectRatioPicker({ className }: { className?: string }) {
+const FRAME_ITEMS = ASPECT_OPTIONS.map(({ label, shape, value }) => ({
+  label: (
+    <span className="flex items-center gap-2">
+      <span
+        aria-hidden
+        className={`${shape} rounded-[2px] border-2 border-current`}
+      />
+      {label}
+    </span>
+  ),
+  value,
+}));
+
+export function AspectRatioPicker() {
   const aspectRatio = useGalleryStore((state) => state.settings.aspectRatio);
   const hasSlides = useGalleryStore((state) => state.slides.length > 0);
   const updateSettings = useGalleryStore((state) => state.updateSettings);
   const changeFrame = useGalleryStore((state) => state.changeFrame);
   const [pending, setPending] = useState<AspectRatioId | null>(null);
 
-  const handleChange = (value: string) => {
-    const next = value as AspectRatioId;
-    if (next === aspectRatio) return;
+  const handleChange = (next: AspectRatioId | null) => {
+    if (!next || next === aspectRatio) return;
     if (hasSlides) {
       setPending(next);
     } else {
@@ -47,22 +59,17 @@ export function AspectRatioPicker({ className }: { className?: string }) {
 
   return (
     <>
-      <Select onValueChange={handleChange} value={aspectRatio}>
-        <SelectTrigger
-          aria-label="Video frame"
-          className={className}
-          size="sm"
-          title="Video frame"
-        >
+      <Select
+        items={FRAME_ITEMS}
+        onValueChange={handleChange}
+        value={aspectRatio}
+      >
+        <SelectTrigger aria-label="Video frame" title="Video frame">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {ASPECT_OPTIONS.map((option) => (
+          {FRAME_ITEMS.map((option) => (
             <SelectItem key={option.value} value={option.value}>
-              <span
-                aria-hidden
-                className={`${option.shape} inline-block rounded-[2px] border-2 border-current`}
-              />
               {option.label}
             </SelectItem>
           ))}
@@ -85,7 +92,9 @@ export function AspectRatioPicker({ className }: { className?: string }) {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogClose render={<Button variant="outline" />}>
+              Cancel
+            </AlertDialogClose>
             <Button onClick={() => apply(false)} variant="outline">
               Keep slides
             </Button>

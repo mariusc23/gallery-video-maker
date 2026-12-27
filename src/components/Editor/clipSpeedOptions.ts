@@ -1,4 +1,4 @@
-import type { SegmentedOption } from "@/components/ui/segmented-control";
+import type { SwitchOption } from "@/components/Layout/OptionSwitch";
 
 import { CLIP_SPEEDS } from "@/utils/clipTiming";
 
@@ -8,7 +8,7 @@ export function speedLabel(speed: number): string {
   return `${FRACTIONS[speed] ?? speed}×`;
 }
 
-export const CLIP_SPEED_OPTIONS: SegmentedOption<string>[] = CLIP_SPEEDS.map(
+export const CLIP_SPEED_OPTIONS: SwitchOption<string>[] = CLIP_SPEEDS.map(
   (speed) => ({
     label: speedLabel(speed),
     title: `Play at ${speed}× speed`,

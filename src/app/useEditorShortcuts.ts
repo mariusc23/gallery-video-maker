@@ -8,17 +8,21 @@ import { isTextEntry } from "./keys";
 import { deleteSlidesWithToast, duplicateSelectedSlides } from "./slideActions";
 import { focusEdge, focusNeighbourSlide, stepFrames } from "./slideNavigation";
 
+// A toast has the dialog role, but it does not block the editor.
+const OVERLAYS =
+  '[role="dialog"]:not([data-slot="toast"]), [role="alertdialog"]:not([data-slot="toast"]), [role="menu"], [data-slot="select-content"][data-open]';
+
 export function useEditorShortcuts(): void {
   useEffect(() => {
+    // An overlay closes on Esc before the event gets to the window. Thus look
+    // for it in the capture phase, or the same Esc also clears the selection.
+    let hasOverlay = false;
+    const onKeyDownCapture = () => {
+      hasOverlay = document.querySelector(OVERLAYS) !== null;
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || isTextEntry(event.target)) return;
-      if (
-        document.querySelector(
-          '[role="dialog"], [role="alertdialog"], [role="menu"]'
-        )
-      ) {
-        return;
-      }
+      if (hasOverlay) return;
       const state = useGalleryStore.getState();
       const hasModifier = event.metaKey || event.ctrlKey || event.altKey;
 
@@ -85,14 +89,19 @@ export function useEditorShortcuts(): void {
           return;
       }
     };
+    window.addEventListener("keydown", onKeyDownCapture, true);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDownCapture, true);
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
 }
 
 const KEY_CONTROLS =
-  'select, [role="slider"], [role="radio"], [role="tab"], [role="combobox"]';
-const CLICK_CONTROLS = 'button, a[href], [role="checkbox"], [role="option"]';
+  'select, input[type="range"], [role="radio"], [role="tab"], [role="combobox"]';
+const CLICK_CONTROLS =
+  'button, a[href], input[type="radio"], [role="checkbox"], [role="switch"], [role="option"]';
 
 // Sliders and similar controls always use Space and the arrow keys. A button
 // uses them only when it has keyboard focus, so a mouse click on a toolbar

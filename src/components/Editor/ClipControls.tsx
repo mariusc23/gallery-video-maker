@@ -1,13 +1,12 @@
-import { Volume2, VolumeX } from "lucide-react";
+import { Slider } from "@mariusc23/react/slider";
 import { useEffect, useRef } from "react";
 
 import type { Photo, SlotCropConfig } from "@/types";
 
 import { slideStartFrame } from "@/app/slideNavigation";
+import { OptionSwitch } from "@/components/Layout/OptionSwitch";
+import { FieldGroup, SwitchField } from "@/components/Layout/Panel";
 import { pausePlayer, seekPlayer } from "@/components/Preview/playerBridge";
-import { Button } from "@/components/ui/button";
-import { SegmentedControl } from "@/components/ui/segmented-control";
-import { Slider } from "@/components/ui/slider";
 import { beginPointerGesture, recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import {
@@ -90,54 +89,39 @@ export function ClipControls({
     );
 
   return (
-    <div className="space-y-2 rounded-md border p-2">
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="font-medium">Trim</span>
-        <span className="text-muted-foreground tabular-nums">
-          {formatClipTime(range.start)}–{formatClipTime(range.end)} ·{" "}
-          {(clipLength(range) / BASE_FPS).toFixed(1)}s
-        </span>
-      </div>
-      <Slider
-        aria-label="Trim clip"
-        disabled={total < 2}
-        max={total}
-        min={0}
-        minStepsBetweenThumbs={Math.max(
-          1,
-          Math.min(MIN_TRIM_FRAMES, total - 1)
-        )}
-        onPointerDown={handleTrimPointerDown}
-        onValueChange={handleTrim}
-        step={1}
-        value={[range.start, range.end]}
-      />
-      <SegmentedControl
+    <div className="space-y-3 rounded-lg border p-2.5">
+      <FieldGroup
+        label="Trim"
+        value={`${formatClipTime(range.start)}–${formatClipTime(range.end)} · ${(clipLength(range) / BASE_FPS).toFixed(1)}s`}
+      >
+        <Slider
+          disabled={total < 2}
+          getAriaLabel={(index) => (index === 0 ? "Clip start" : "Clip end")}
+          max={total}
+          min={0}
+          minStepsBetweenValues={Math.max(
+            1,
+            Math.min(MIN_TRIM_FRAMES, total - 1)
+          )}
+          onPointerDownCapture={handleTrimPointerDown}
+          onValueChange={handleTrim}
+          step={1}
+          thumbCollisionBehavior="none"
+          value={[range.start, range.end]}
+        />
+      </FieldGroup>
+      <OptionSwitch
         aria-label="Clip speed"
         onChange={handleSpeed}
         options={CLIP_SPEED_OPTIONS}
         value={String(range.speed)}
       />
       {hasAudio && (
-        <Button
-          aria-pressed={!crop.muted}
-          className="h-7 w-full text-xs"
-          onClick={handleToggleMute}
-          size="sm"
-          variant="outline"
-        >
-          {crop.muted ? (
-            <>
-              <VolumeX className="mr-1 h-3 w-3" />
-              Muted
-            </>
-          ) : (
-            <>
-              <Volume2 className="mr-1 h-3 w-3" />
-              Sound on
-            </>
-          )}
-        </Button>
+        <SwitchField
+          checked={!crop.muted}
+          label="Sound"
+          onChange={handleToggleMute}
+        />
       )}
     </div>
   );

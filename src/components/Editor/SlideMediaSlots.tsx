@@ -1,3 +1,13 @@
+import { Button } from "@mariusc23/react/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@mariusc23/react/dialog";
+import { Empty, EmptyTitle } from "@mariusc23/react/empty";
+import { cn } from "@mariusc23/recipes/utils";
 import { Crop, GripVertical, ImagePlus, Maximize, Move, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -8,16 +18,7 @@ import { Hint } from "@/components/Layout/Panel";
 import { MediaFilterBar } from "@/components/MediaLibrary/MediaFilterBar";
 import { MediaGrid } from "@/components/MediaLibrary/MediaGrid";
 import { VideoBadge } from "@/components/MediaLibrary/VideoBadge";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { frameAspect } from "@/data/layouts";
-import { cn } from "@/lib/utils";
 import { recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { DEFAULT_SLOT_CROP } from "@/types";
@@ -197,7 +198,7 @@ export function SlideMediaSlots({ slide }: { slide: Slide }) {
               {photo && (
                 <div className="flex gap-1">
                   <Button
-                    className="h-7 flex-1 px-2 text-xs"
+                    className="flex-1"
                     onClick={() => toggleFit(index)}
                     size="sm"
                     title={
@@ -211,7 +212,7 @@ export function SlideMediaSlots({ slide }: { slide: Slide }) {
                     {crop.objectFit === "cover" ? "Fill" : "Fit"}
                   </Button>
                   <Button
-                    className="h-7 flex-1 px-2 text-xs"
+                    className="flex-1"
                     onClick={() => setCropSlot(index)}
                     size="sm"
                     title="Adjust framing and Ken Burns motion"
@@ -289,7 +290,7 @@ function MediaPickerDialog({
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-2xl">
+      <DialogContent className="max-h-full sm:max-h-[85dvh] sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Choose media</DialogTitle>
           <DialogDescription>
@@ -297,9 +298,9 @@ function MediaPickerDialog({
           </DialogDescription>
         </DialogHeader>
         {photoList.length === 0 ? (
-          <p className="text-muted-foreground py-8 text-center text-sm">
-            The media library is empty
-          </p>
+          <Empty>
+            <EmptyTitle>The media library is empty</EmptyTitle>
+          </Empty>
         ) : (
           <>
             <MediaFilterBar
@@ -314,7 +315,7 @@ function MediaPickerDialog({
                 items={shownList}
                 renderItem={(photo) => (
                   <button
-                    className="hover:ring-primary focus-visible:ring-primary bg-muted relative aspect-square overflow-hidden rounded-md outline-none hover:ring-2 focus-visible:ring-2"
+                    className="hover:ring-primary focus-visible:ring-ring/40 bg-muted relative aspect-square cursor-pointer overflow-hidden rounded-md outline-none hover:ring-2 focus-visible:ring-3"
                     key={photo.id}
                     onClick={() => onPick(photo.id)}
                     title={photo.file.name}

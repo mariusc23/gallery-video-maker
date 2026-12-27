@@ -1,8 +1,4 @@
-import { useMemo, useState } from "react";
-
-import { withUndoToast } from "@/app/notify";
-import { TitlePlacement } from "@/components/Captions/TitlePlacement";
-import { Button } from "@/components/ui/button";
+import { Button } from "@mariusc23/react/button";
 import {
   Dialog,
   DialogContent,
@@ -10,16 +6,20 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+} from "@mariusc23/react/dialog";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { Slider } from "@/components/ui/slider";
+} from "@mariusc23/react/select";
+import { Slider } from "@mariusc23/react/slider";
+import { useMemo, useState } from "react";
+
+import { withUndoToast } from "@/app/notify";
+import { TitlePlacement } from "@/components/Captions/TitlePlacement";
+import { Field } from "@/components/Layout/Panel";
 import { captionEmphasis } from "@/data/layouts";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import {
@@ -42,6 +42,11 @@ const HOUR = 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
 
 type TitleMode = "day" | "dayAndPlace" | "none" | "place";
+
+const COLLAGE_SIZES = [2, 3, 4, 6].map((value) => ({
+  label: `Up to ${value}`,
+  value,
+}));
 
 const TITLE_MODES: {
   label: string;
@@ -143,12 +148,13 @@ export function ArrangeByDateDialog({
     onArranged();
   };
 
-  const eventHours = options.eventGapMs / HOUR;
-  const momentMinutes = options.momentGapMs / MINUTE;
+  const titleModes = TITLE_MODES.filter(
+    (mode) => hasLocations || !mode.needsPlaces
+  );
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Arrange by date</DialogTitle>
           <DialogDescription>
@@ -161,60 +167,54 @@ export function ArrangeByDateDialog({
         <div className="space-y-5">
           <AnalyzePhotosNotice />
 
-          <div className="space-y-2">
-            <Label>
-              New event after a gap of {eventHours}{" "}
-              {eventHours === 1 ? "hour" : "hours"}
-            </Label>
-            <Slider
-              max={12}
-              min={1}
-              onValueChange={([value]) => update({ eventGapMs: value * HOUR })}
-              step={1}
-              value={[eventHours]}
-            />
-          </div>
+          <Slider
+            formatValue={(hours) => (hours === 1 ? "1 hour" : `${hours} hours`)}
+            label="New event after a gap of"
+            max={12}
+            min={1}
+            onValueChange={(hours) => update({ eventGapMs: hours * HOUR })}
+            step={1}
+            value={options.eventGapMs / HOUR}
+          />
 
-          <div className="space-y-2">
-            <Label>
-              Combine photos taken within {momentMinutes}{" "}
-              {momentMinutes === 1 ? "minute" : "minutes"}
-            </Label>
-            <Slider
-              max={15}
-              min={1}
-              onValueChange={([value]) =>
-                update({ momentGapMs: value * MINUTE })
-              }
-              step={1}
-              value={[momentMinutes]}
-            />
-          </div>
+          <Slider
+            formatValue={(minutes) =>
+              minutes === 1 ? "1 minute" : `${minutes} minutes`
+            }
+            label="Combine photos taken within"
+            max={15}
+            min={1}
+            onValueChange={(minutes) =>
+              update({ momentGapMs: minutes * MINUTE })
+            }
+            step={1}
+            value={options.momentGapMs / MINUTE}
+          />
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Photos per collage</Label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Photos per collage">
               <Select
-                onValueChange={(value) =>
-                  update({ maxPerCollage: Number(value) })
+                items={COLLAGE_SIZES}
+                onValueChange={(maxPerCollage) =>
+                  maxPerCollage && update({ maxPerCollage })
                 }
-                value={String(options.maxPerCollage)}
+                value={options.maxPerCollage}
               >
-                <SelectTrigger>
+                <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {[2, 3, 4, 6].map((count) => (
-                    <SelectItem key={count} value={String(count)}>
-                      Up to {count}
+                  {COLLAGE_SIZES.map((size) => (
+                    <SelectItem key={size.value} value={size.value}>
+                      {size.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Titles</Label>
+            </Field>
+            <Field label="Titles">
               <Select
+                items={titleModes}
                 onValueChange={(value) =>
                   update(
                     TITLE_MODES.find((mode) => mode.value === value)!.options
@@ -222,27 +222,25 @@ export function ArrangeByDateDialog({
                 }
                 value={titleMode(options)}
               >
-                <SelectTrigger>
+                <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {TITLE_MODES.filter(
-                    (mode) => hasLocations || !mode.needsPlaces
-                  ).map((mode) => (
+                  {titleModes.map((mode) => (
                     <SelectItem key={mode.value} value={mode.value}>
                       {mode.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              {(options.titlePerDay || options.titlePerPlace) && (
-                <TitlePlacement
-                  onChange={(titlePlacement) => update({ titlePlacement })}
-                  value={options.titlePlacement}
-                />
-              )}
-            </div>
+            </Field>
           </div>
+          {(options.titlePerDay || options.titlePerPlace) && (
+            <TitlePlacement
+              onChange={(titlePlacement) => update({ titlePlacement })}
+              value={options.titlePlacement}
+            />
+          )}
 
           <p className="text-muted-foreground text-sm">
             {summary.slides} {summary.slides === 1 ? "slide" : "slides"}

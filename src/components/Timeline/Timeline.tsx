@@ -1,5 +1,17 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 
+import { Button } from "@mariusc23/react/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuTrigger,
+} from "@mariusc23/react/context-menu";
+import { IconButton } from "@mariusc23/react/icon-button";
+import { Separator } from "@mariusc23/react/separator";
+import { cn } from "@mariusc23/recipes/utils";
 import { Film, Maximize2, Music, Type, ZoomIn, ZoomOut } from "lucide-react";
 import {
   useCallback,
@@ -23,18 +35,8 @@ import {
   seekPlayer,
   subscribePlayerFrame,
 } from "@/components/Preview/playerBridge";
-import { Button } from "@/components/ui/button";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuShortcut,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu";
 import { frameAspect } from "@/data/layouts";
 import { slideFrameLayout, slideRangeInFrames } from "@/export/exportTimeline";
-import { cn } from "@/lib/utils";
 import { beginPointerGesture, recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { BASE_FPS, clipSlideDuration, isVideo } from "@/utils/clipTiming";
@@ -275,6 +277,8 @@ export function Timeline() {
 
   const handleScrubStart = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
+    // Events from the context menu, which is in a portal, also come here.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     scrubTo(event.clientX);
   };
@@ -404,11 +408,11 @@ export function Timeline() {
   return (
     <section
       aria-label="Timeline"
-      className="bg-panel flex min-h-0 flex-col border-t"
+      className="bg-card flex min-h-0 flex-col border-t"
     >
       <div className="flex h-11 items-center gap-2 border-b px-2">
         <Transport totalFrames={totalFrames} />
-        <div className="bg-border mx-1 h-5 w-px" />
+        <Separator className="mx-1 my-auto h-5" orientation="vertical" />
         <Button
           onClick={handleAddTitle}
           size="sm"
@@ -429,36 +433,29 @@ export function Timeline() {
             } (${ALT_KEY} for free) · ${MOD_KEY}scroll to zoom`}
         </span>
         <div className="ml-auto flex items-center lg:ml-2">
-          <Button
-            aria-label="Zoom out"
+          <IconButton
             disabled={isEmpty}
+            label="Zoom out"
             onClick={() => zoomTo(zoomRef.current / ZOOM_STEP)}
-            size="icon-sm"
-            title={`Zoom out (${MOD_KEY}scroll)`}
-            variant="ghost"
+            tooltip={`Zoom out (${MOD_KEY}scroll)`}
           >
             <ZoomOut />
-          </Button>
-          <Button
-            aria-label="Zoom in"
+          </IconButton>
+          <IconButton
             disabled={isEmpty}
+            label="Zoom in"
             onClick={() => zoomTo(zoomRef.current * ZOOM_STEP)}
-            size="icon-sm"
-            title={`Zoom in (${MOD_KEY}scroll)`}
-            variant="ghost"
+            tooltip={`Zoom in (${MOD_KEY}scroll)`}
           >
             <ZoomIn />
-          </Button>
-          <Button
-            aria-label="Fit to view"
+          </IconButton>
+          <IconButton
             disabled={isEmpty}
+            label="Fit to view"
             onClick={zoomToFit}
-            size="icon-sm"
-            title="Fit to view"
-            variant="ghost"
           >
             <Maximize2 />
-          </Button>
+          </IconButton>
         </div>
       </div>
 
@@ -497,99 +494,92 @@ export function Timeline() {
               totalSeconds={contentSeconds}
             />
             <ContextMenu>
-              <ContextMenuTrigger asChild onContextMenu={handleContextMenu}>
-                <div
-                  aria-label="Slides"
-                  aria-multiselectable
-                  className="relative"
-                  onDragLeave={laneDrop.onDragLeave}
-                  onDragOver={laneDrop.onDragOver}
-                  onDrop={laneDrop.onDrop}
-                  role="listbox"
-                  style={{ height: SLIDE_LANE_HEIGHT }}
-                >
-                  {slides.length === 0 && (
-                    <div
-                      className="border-muted-foreground/25 text-muted-foreground absolute inset-y-2 flex items-center rounded-md border-2 border-dashed px-4 text-xs"
-                      style={{ left: INSET, right: INSET }}
-                    >
-                      Slides appear here. Drag media from the library, or select
-                      it and click Create slides.
-                    </div>
-                  )}
-                  {shownIndexes.map((index) => {
-                    const slide = slides[index];
-                    return (
-                      <SlideBlock
-                        aspect={aspect}
-                        backgroundColor={settings.backgroundColor}
-                        captionColor={settings.captionStyle.color}
-                        dropSlotIndex={
-                          laneDrop.slotTarget?.slideId === slide.id
-                            ? laneDrop.slotTarget.slotIndex
-                            : null
-                        }
-                        height={SLIDE_LANE_HEIGHT}
-                        index={index}
-                        isClip={clipSlideDuration(slide, photos) !== null}
-                        isCurrent={slide.id === currentSlideId}
-                        isDragging={
-                          laneDrop.isDraggingSlides &&
-                          selectedSlideIds.has(slide.id)
-                        }
-                        isSelected={selectedSlideIds.has(slide.id)}
-                        key={slide.id}
-                        left={
-                          INSET +
-                          frameToX(layout[index].startFrame, pixelsPerSecond)
-                        }
-                        onDragEnd={laneDrop.endSlideDrag}
-                        onDragStart={handleDragStart}
-                        onResizeStart={handleResizeStart}
-                        onSelect={handleSelect}
-                        photos={photos}
-                        pixelsPerSecond={pixelsPerSecond}
-                        slide={slide}
-                        slideCount={slides.length}
-                        transitionFrames={layout[index].transitionFrames}
-                      />
-                    );
-                  })}
-                  {markerX !== null && (
-                    <div
-                      aria-hidden
-                      className="bg-primary pointer-events-none absolute inset-y-0.5 z-30 w-0.5 -translate-x-1/2 rounded-full shadow-[0_0_0_2px_var(--panel)]"
-                      style={{ left: markerX }}
-                    />
-                  )}
-                </div>
-              </ContextMenuTrigger>
-              {/* React events from a portal still go up the React tree. Stop
-                  them here, so the timeline does not scrub or take keys. */}
-              <ContextMenuContent
-                onClick={(event) => event.stopPropagation()}
-                onKeyDown={(event) => event.stopPropagation()}
-                onPointerDown={(event) => event.stopPropagation()}
+              <ContextMenuTrigger
+                aria-label="Slides"
+                aria-multiselectable
+                className="relative"
+                onContextMenu={handleContextMenu}
+                onDragLeave={laneDrop.onDragLeave}
+                onDragOver={laneDrop.onDragOver}
+                onDrop={laneDrop.onDrop}
+                role="listbox"
+                style={{ height: SLIDE_LANE_HEIGHT }}
               >
+                {slides.length === 0 && (
+                  <div
+                    className="border-muted-foreground/25 text-muted-foreground absolute inset-y-2 flex items-center rounded-md border-2 border-dashed px-4 text-xs"
+                    style={{ left: INSET, right: INSET }}
+                  >
+                    Slides appear here. Drag media from the library, or select
+                    it and click Create slides.
+                  </div>
+                )}
+                {shownIndexes.map((index) => {
+                  const slide = slides[index];
+                  return (
+                    <SlideBlock
+                      aspect={aspect}
+                      backgroundColor={settings.backgroundColor}
+                      captionColor={settings.captionStyle.color}
+                      dropSlotIndex={
+                        laneDrop.slotTarget?.slideId === slide.id
+                          ? laneDrop.slotTarget.slotIndex
+                          : null
+                      }
+                      height={SLIDE_LANE_HEIGHT}
+                      index={index}
+                      isClip={clipSlideDuration(slide, photos) !== null}
+                      isCurrent={slide.id === currentSlideId}
+                      isDragging={
+                        laneDrop.isDraggingSlides &&
+                        selectedSlideIds.has(slide.id)
+                      }
+                      isSelected={selectedSlideIds.has(slide.id)}
+                      key={slide.id}
+                      left={
+                        INSET +
+                        frameToX(layout[index].startFrame, pixelsPerSecond)
+                      }
+                      onDragEnd={laneDrop.endSlideDrag}
+                      onDragStart={handleDragStart}
+                      onResizeStart={handleResizeStart}
+                      onSelect={handleSelect}
+                      photos={photos}
+                      pixelsPerSecond={pixelsPerSecond}
+                      slide={slide}
+                      slideCount={slides.length}
+                      transitionFrames={layout[index].transitionFrames}
+                    />
+                  );
+                })}
+                {markerX !== null && (
+                  <div
+                    aria-hidden
+                    className="bg-primary pointer-events-none absolute inset-y-0.5 z-30 w-0.5 -translate-x-1/2 rounded-full shadow-[0_0_0_2px_var(--card)]"
+                    style={{ left: markerX }}
+                  />
+                )}
+              </ContextMenuTrigger>
+              <ContextMenuContent>
                 {menuSlide ? (
                   <>
-                    <ContextMenuItem onSelect={duplicateSelectedSlides}>
+                    <ContextMenuItem onClick={duplicateSelectedSlides}>
                       Duplicate
                       <ContextMenuShortcut>{MOD_KEY}D</ContextMenuShortcut>
                     </ContextMenuItem>
                     <ContextMenuItem
-                      onSelect={() => addTitleSlide(menuSlide.id, "before")}
+                      onClick={() => addTitleSlide(menuSlide.id, "before")}
                     >
                       Add title before
                     </ContextMenuItem>
                     <ContextMenuItem
-                      onSelect={() => addTitleSlide(menuSlide.id, "after")}
+                      onClick={() => addTitleSlide(menuSlide.id, "after")}
                     >
                       Add title after
                     </ContextMenuItem>
                     {menuSlide.layoutId !== "title" && !menuSlideHasVideo && (
                       <ContextMenuItem
-                        onSelect={() =>
+                        onClick={() =>
                           recordChange(
                             menuSlide.blurred
                               ? "Show photos sharp"
@@ -610,7 +600,7 @@ export function Timeline() {
                     )}
                     <ContextMenuSeparator />
                     <ContextMenuItem
-                      onSelect={() =>
+                      onClick={() =>
                         deleteSlidesWithToast([
                           ...useGalleryStore.getState().selectedSlideIds,
                         ])
@@ -624,7 +614,7 @@ export function Timeline() {
                     </ContextMenuItem>
                   </>
                 ) : (
-                  <ContextMenuItem onSelect={() => addTitleSlide(null)}>
+                  <ContextMenuItem onClick={() => addTitleSlide(null)}>
                     Add title at the end
                   </ContextMenuItem>
                 )}
@@ -635,7 +625,7 @@ export function Timeline() {
                 {resizeReadout.onBeat && (
                   <div
                     aria-hidden
-                    className="pointer-events-none absolute top-0 bottom-0 z-30 w-px border-l border-dashed border-amber-500"
+                    className="border-warning pointer-events-none absolute top-0 bottom-0 z-30 w-px border-l border-dashed"
                     style={{ left: resizeReadout.x }}
                   />
                 )}
@@ -661,12 +651,12 @@ export function Timeline() {
             <div
               aria-hidden
               className={cn(
-                "bg-playhead pointer-events-none absolute top-0 bottom-0 left-0 z-20 w-px will-change-transform",
+                "bg-destructive pointer-events-none absolute top-0 bottom-0 left-0 z-20 w-px will-change-transform",
                 slides.length === 0 && "hidden"
               )}
               ref={playheadRef}
             >
-              <div className="bg-playhead absolute -top-px -left-[5px] h-2.5 w-[11px] rounded-b-[3px]" />
+              <div className="bg-destructive absolute -top-px -left-[5px] h-2.5 w-[11px] rounded-b-[3px]" />
             </div>
           </div>
         </div>

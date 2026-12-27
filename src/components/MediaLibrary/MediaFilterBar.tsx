@@ -1,14 +1,19 @@
-import { Search, X } from "lucide-react";
-
-import { Input } from "@/components/ui/input";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@mariusc23/react/input-group";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@mariusc23/react/select";
+import { Search, X } from "lucide-react";
+
+import { OptionSwitch } from "@/components/Layout/OptionSwitch";
 import {
   isFiltered,
   type MediaFilter,
@@ -45,11 +50,12 @@ export function MediaFilterBar({
   return (
     <div className="space-y-2">
       <div className="flex gap-2">
-        <div className="relative min-w-0 flex-1">
-          <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2" />
-          <Input
+        <InputGroup className="flex-1">
+          <InputGroupAddon>
+            <Search />
+          </InputGroupAddon>
+          <InputGroupInput
             aria-label="Search media by file name"
-            className="h-8 pr-7 pl-7 text-xs"
             onChange={(event) =>
               onChange({ ...query, search: event.target.value })
             }
@@ -63,23 +69,23 @@ export function MediaFilterBar({
             value={query.search}
           />
           {query.search && (
-            <button
-              aria-label="Clear search"
-              className="text-muted-foreground hover:text-foreground absolute top-1/2 right-1.5 -translate-y-1/2"
-              onClick={() => onChange({ ...query, search: "" })}
-              type="button"
-            >
-              <X className="size-3.5" />
-            </button>
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                aria-label="Clear search"
+                onClick={() => onChange({ ...query, search: "" })}
+                size="icon-xs"
+              >
+                <X />
+              </InputGroupButton>
+            </InputGroupAddon>
           )}
-        </div>
+        </InputGroup>
         <Select
-          onValueChange={(sort) =>
-            onChange({ ...query, sort: sort as MediaSort })
-          }
+          items={SORTS}
+          onValueChange={(sort) => sort && onChange({ ...query, sort })}
           value={query.sort}
         >
-          <SelectTrigger aria-label="Sort media" className="w-32" size="sm">
+          <SelectTrigger aria-label="Sort media" className="w-32 min-w-0">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -91,7 +97,7 @@ export function MediaFilterBar({
           </SelectContent>
         </Select>
       </div>
-      <SegmentedControl
+      <OptionSwitch
         aria-label="Show media"
         onChange={(filter) => onChange({ ...query, filter })}
         options={FILTERS}

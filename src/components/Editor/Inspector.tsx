@@ -1,3 +1,14 @@
+import { Button } from "@mariusc23/react/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@mariusc23/react/empty";
+import { IconButton } from "@mariusc23/react/icon-button";
+import { Kbd } from "@mariusc23/react/kbd";
 import {
   Keyboard,
   MousePointerClick,
@@ -18,7 +29,6 @@ import {
 } from "@/app/workspace";
 import { Panel, PanelHeaderEnd } from "@/components/Layout/Panel";
 import { ResizeHandle } from "@/components/Layout/ResizeHandle";
-import { Button } from "@/components/ui/button";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 import { BatchInspector } from "./BatchInspector";
@@ -40,17 +50,14 @@ export function Inspector() {
 
   if (!isOpen) {
     return (
-      <div className="bg-panel flex shrink-0 flex-col items-center border-l px-1 py-2">
-        <Button
+      <div className="bg-card flex shrink-0 flex-col items-center border-l px-1 py-2">
+        <IconButton
           aria-expanded={false}
-          aria-label="Show inspector"
+          label="Show inspector"
           onClick={toggleInspector}
-          size="icon-sm"
-          title="Show inspector"
-          variant="ghost"
         >
           <PanelRightOpen />
-        </Button>
+        </IconButton>
       </div>
     );
   }
@@ -68,22 +75,19 @@ export function Inspector() {
       />
       <aside
         aria-label="Inspector"
-        className="bg-panel flex min-w-70 shrink flex-col border-l"
+        className="bg-card flex min-w-70 shrink flex-col border-l"
         ref={asideRef}
         style={{ width }}
       >
         <PanelHeaderEnd
           content={
-            <Button
+            <IconButton
               aria-expanded
-              aria-label="Hide inspector"
+              label="Hide inspector"
               onClick={toggleInspector}
-              size="icon-sm"
-              title="Hide inspector"
-              variant="ghost"
             >
               <PanelRightClose />
-            </Button>
+            </IconButton>
           }
         >
           {selectionSize > 1 ? (
@@ -104,28 +108,28 @@ function NothingSelected() {
 
   return (
     <Panel subtitle="Nothing selected" title="Slide">
-      <div className="flex flex-col items-center px-6 pt-10 pb-6 text-center">
-        <span className="bg-muted text-muted-foreground flex size-10 items-center justify-center rounded-full">
-          <MousePointerClick className="size-5" />
-        </span>
-        <p className="mt-3 text-sm font-medium">
-          {hasSlides ? "Select a slide to edit it" : "No slides yet"}
-        </p>
-        <p className="text-muted-foreground mt-1 text-xs">
-          {hasSlides
-            ? "Click a slide in the timeline. Its layout, media, caption and timing show here."
-            : "Slides you create show up in the timeline below."}
-        </p>
-      </div>
-      <div className="flex justify-center">
-        <Button onClick={openShortcuts} size="sm" variant="ghost">
-          <Keyboard />
-          Keyboard shortcuts
-          <kbd className="bg-muted rounded border px-1.5 font-sans text-[11px]">
-            ?
-          </kbd>
-        </Button>
-      </div>
+      <Empty className="md:p-6">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <MousePointerClick />
+          </EmptyMedia>
+          <EmptyTitle>
+            {hasSlides ? "Select a slide to edit it" : "No slides yet"}
+          </EmptyTitle>
+          <EmptyDescription>
+            {hasSlides
+              ? "Click a slide in the timeline. Its layout, media, caption and timing show here."
+              : "Slides you create show up in the timeline below."}
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button onClick={openShortcuts} size="sm" variant="ghost">
+            <Keyboard />
+            Keyboard shortcuts
+            <Kbd>?</Kbd>
+          </Button>
+        </EmptyContent>
+      </Empty>
     </Panel>
   );
 }

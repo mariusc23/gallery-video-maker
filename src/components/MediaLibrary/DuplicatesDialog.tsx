@@ -1,9 +1,5 @@
-import { Check } from "lucide-react";
-import { useMemo, useState } from "react";
-
-import type { Photo } from "@/types";
-
-import { Button } from "@/components/ui/button";
+import { Badge } from "@mariusc23/react/badge";
+import { Button } from "@mariusc23/react/button";
 import {
   Dialog,
   DialogContent,
@@ -11,16 +7,28 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+} from "@mariusc23/react/dialog";
+import { Empty, EmptyTitle } from "@mariusc23/react/empty";
+import {
+  Panel,
+  PanelContent,
+  PanelHeader,
+  PanelTitle,
+} from "@mariusc23/react/panel";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+} from "@mariusc23/react/select";
+import { cn } from "@mariusc23/recipes/utils";
+import { Check } from "lucide-react";
+import { useMemo, useState } from "react";
+
+import type { Photo } from "@/types";
+
+import { Field } from "@/components/Layout/Panel";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import {
   DEFAULT_DUPLICATE_OPTIONS,
@@ -30,6 +38,12 @@ import {
 
 import { AnalyzePhotosNotice } from "./AnalyzePhotosNotice";
 import { VideoBadge } from "./VideoBadge";
+
+const MATCHES: { label: string; value: Strictness }[] = [
+  { label: "Exact copies", value: "exact" },
+  { label: "Near duplicates", value: "similar" },
+  { label: "Similar shots", value: "loose" },
+];
 
 interface DuplicatesDialogProps {
   onOpenChange: (open: boolean) => void;
@@ -84,7 +98,7 @@ export function DuplicatesDialog({
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Find duplicates</DialogTitle>
           <DialogDescription>
@@ -96,37 +110,36 @@ export function DuplicatesDialog({
         <div className="space-y-4">
           <AnalyzePhotosNotice />
 
-          <div className="flex items-center gap-3">
-            <Label className="shrink-0">Match</Label>
+          <Field label="Match">
             <Select
-              onValueChange={(value) => setStrictness(value as Strictness)}
+              items={MATCHES}
+              onValueChange={(value) => value && setStrictness(value)}
               value={strictness}
             >
               <SelectTrigger className="w-56">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="exact">Exact copies</SelectItem>
-                <SelectItem value="similar">Near duplicates</SelectItem>
-                <SelectItem value="loose">Similar shots</SelectItem>
+                {MATCHES.map((match) => (
+                  <SelectItem key={match.value} value={match.value}>
+                    {match.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
-          </div>
+          </Field>
 
           {groups.length === 0 ? (
-            <p className="text-muted-foreground py-8 text-center text-sm">
-              No duplicates found
-            </p>
+            <Empty>
+              <EmptyTitle>No duplicates found</EmptyTitle>
+            </Empty>
           ) : (
             groups.map((group) => (
-              <div
-                className="space-y-2 rounded-lg border p-3"
-                key={group.keepId}
-              >
-                <div className="text-muted-foreground text-xs">
-                  {group.photoIds.length} similar
-                </div>
-                <div className="grid grid-cols-5 gap-3">
+              <Panel key={group.keepId}>
+                <PanelHeader>
+                  <PanelTitle>{group.photoIds.length} similar</PanelTitle>
+                </PanelHeader>
+                <PanelContent className="grid grid-cols-3 gap-3 sm:grid-cols-5">
                   {group.photoIds.map((photoId) => (
                     <DuplicateItem
                       isKept={isKept(photoId, group.keepId)}
@@ -136,8 +149,8 @@ export function DuplicatesDialog({
                       photo={photos[photoId]}
                     />
                   ))}
-                </div>
-              </div>
+                </PanelContent>
+              </Panel>
             ))
           )}
         </div>
@@ -173,8 +186,9 @@ function DuplicateItem({
 }) {
   return (
     <button
+      aria-pressed={isKept}
       className={cn(
-        "relative aspect-square overflow-hidden rounded-md border-2 transition-all",
+        "focus-visible:ring-ring/40 relative aspect-square cursor-pointer overflow-hidden rounded-md border-2 transition-all outline-none focus-visible:ring-3",
         isKept ? "border-primary" : "border-transparent opacity-50"
       )}
       onClick={onToggle}
@@ -189,13 +203,13 @@ function DuplicateItem({
       <VideoBadge photo={photo} />
       {isKept && (
         <div className="bg-primary text-primary-foreground absolute top-1 right-1 rounded-full p-0.5">
-          <Check className="h-3 w-3" />
+          <Check className="size-3" />
         </div>
       )}
       {isSuggested && (
-        <div className="bg-background/80 absolute top-1 left-1 rounded px-1.5 py-0.5 text-[10px] font-medium">
+        <Badge className="absolute top-1 left-1" variant="secondary">
           Sharpest
-        </div>
+        </Badge>
       )}
     </button>
   );

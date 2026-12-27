@@ -1,3 +1,5 @@
+import { Alert, AlertDescription } from "@mariusc23/react/alert";
+import { Button } from "@mariusc23/react/button";
 import { CircleAlert, X } from "lucide-react";
 
 import { useWorkspace } from "@/app/workspace";
@@ -7,19 +9,22 @@ export function ImportFailures() {
   if (failures.length === 0) return null;
 
   return (
-    <div className="border-destructive/30 bg-destructive/10 text-destructive mx-3 mt-3 flex items-start gap-2 rounded-md border p-2 text-xs">
-      <CircleAlert className="mt-px size-3.5 shrink-0" />
-      <p className="min-w-0 flex-1 break-words">
-        Could not import {failures.join(", ")}
-      </p>
-      <button
-        aria-label="Dismiss"
-        className="hover:bg-destructive/15 -m-0.5 rounded p-0.5"
-        onClick={() => useWorkspace.setState({ importFailures: [] })}
-        type="button"
-      >
-        <X className="size-3.5" />
-      </button>
+    <div className="px-3 pt-3">
+      <Alert variant="destructive">
+        <CircleAlert />
+        <AlertDescription className="pr-5 wrap-anywhere">
+          Could not import {failures.join(", ")}
+        </AlertDescription>
+        <Button
+          aria-label="Dismiss"
+          className="absolute top-2.5 right-2.5"
+          onClick={() => useWorkspace.setState({ importFailures: [] })}
+          size="icon-xs"
+          variant="ghost"
+        >
+          <X />
+        </Button>
+      </Alert>
     </div>
   );
 }

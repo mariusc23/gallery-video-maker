@@ -1,20 +1,6 @@
-import { AlertCircle, Video } from "lucide-react";
-import { useState } from "react";
-
-import type { ExportPreset, PresetCheck } from "@/export/presets";
-import type { AspectRatioId } from "@/types";
-
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@mariusc23/react/alert";
+import { confirm } from "@mariusc23/react/alert-dialog";
+import { Button } from "@mariusc23/react/button";
 import {
   Dialog,
   DialogContent,
@@ -22,15 +8,28 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+} from "@mariusc23/react/dialog";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from "@mariusc23/react/input-group";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@mariusc23/react/select";
+import { AlertCircle } from "lucide-react";
+import { useState } from "react";
+
+import type { ExportPreset, PresetCheck } from "@/export/presets";
+import type { AspectRatioId } from "@/types";
+
+import { OptionSwitch } from "@/components/Layout/OptionSwitch";
+import { Field, FieldGroup, Hint } from "@/components/Layout/Panel";
 import { aspectLabel } from "@/data/aspectRatios";
 import {
   defaultExportName,
@@ -75,13 +74,22 @@ interface PresetSummaryProps {
   projectAspect: AspectRatioId;
 }
 
+const PRESET_OPTIONS = [
+  { label: "Custom settings", value: "custom" },
+  ...EXPORT_PRESETS.map(({ id, label }) => ({ label, value: id })),
+];
+
+const PULSE_OPTIONS = [
+  { label: "Include as keyframes", value: "include" },
+  { label: "Leave out", value: "omit" },
+];
+
 export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
   const [format, setFormat] = useState<ExportFormat>("video");
   const [resolution, setResolution] = useState<ExportResolution>("1080p");
   const [fps, setFps] = useState<ExportFps>(30);
   const [presetId, setPresetId] = useState("custom");
   const [includePulse, setIncludePulse] = useState(true);
-  const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
   const [name, setName] = useState(() =>
     defaultExportName(useDocumentStore.getState().fileName)
   );
@@ -102,6 +110,12 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
   const check = preset
     ? checkPreset(preset, { aspectRatio, durationSeconds }, AUDIO_BITRATE)
     : undefined;
+  const resolutionOptions = (
+    Object.keys(RESOLUTION_CONFIGS) as ExportResolution[]
+  ).map((value) => {
+    const { height, label, width } = resolutionFor(value, aspectRatio);
+    return { label: `${label} (${width}×${height})`, value };
+  });
   const chosenResolution = preset?.resolution ?? resolution;
   const chosenFps = preset?.fps ?? fps;
   const {
@@ -182,10 +196,24 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
 
   // An export can take minutes, so Esc or the close button must not stop it
   // without a question.
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (nextOpen) return;
-    if (isExporting) setIsCancelConfirmOpen(true);
-    else handleClose();
+  const handleOpenChange = async (
+    nextOpen: boolean,
+    { reason }: { reason: string }
+  ) => {
+    if (nextOpen || (isExporting && reason === "outside-press")) return;
+    if (isExporting) {
+      const confirmed = await confirm({
+        cancelLabel: "Keep exporting",
+        confirmLabel: "Stop export",
+        description:
+          "The export is not finished. If you stop it now, you lose the work done so far.",
+        destructive: true,
+        title: "Stop the export?",
+      });
+      if (!confirmed) return;
+      cancelExport();
+    }
+    handleClose();
   };
 
   const isComplete = progress?.status === "complete";
@@ -195,17 +223,9 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
 
   return (
     <Dialog onOpenChange={handleOpenChange} open={open}>
-      <DialogContent
-        className="sm:max-w-md"
-        onInteractOutside={(event) => {
-          if (isExporting) event.preventDefault();
-        }}
-      >
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Video className="h-5 w-5" />
-            Export
-          </DialogTitle>
+          <DialogTitle>Export</DialogTitle>
           <DialogDescription>
             {format === "fcpxml"
               ? "Create a Final Cut Pro project with the original photos and videos"
@@ -217,13 +237,13 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
         {!isExporting && !showResults ? (
           <>
             <div className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Format</label>
+              <Field label="Format">
                 <Select
-                  onValueChange={(v) => setFormat(v as ExportFormat)}
+                  items={FORMAT_OPTIONS}
+                  onValueChange={(value) => value && setFormat(value)}
                   value={format}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -234,55 +254,42 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
+              </Field>
 
               {format === "fcpxml" && hasBeatPulse && (
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">Beat pulse</label>
-                  <div className="flex gap-2">
-                    <Button
-                      aria-pressed={includePulse}
-                      className="flex-1"
-                      onClick={() => setIncludePulse(true)}
-                      size="sm"
-                      variant={includePulse ? "default" : "outline"}
-                    >
-                      Include as keyframes
-                    </Button>
-                    <Button
-                      aria-pressed={!includePulse}
-                      className="flex-1"
-                      onClick={() => setIncludePulse(false)}
-                      size="sm"
-                      variant={includePulse ? "outline" : "default"}
-                    >
-                      Leave out
-                    </Button>
-                  </div>
-                  <p className="text-muted-foreground text-xs">
+                <FieldGroup label="Beat pulse">
+                  <OptionSwitch
+                    aria-label="Beat pulse"
+                    onChange={(value) => setIncludePulse(value === "include")}
+                    options={PULSE_OPTIONS}
+                    value={includePulse ? "include" : "omit"}
+                  />
+                  <Hint>
                     Each slide gets scale keyframes on the beats. Leave the
                     pulse out to add your own effects in Final Cut.
-                  </p>
-                </div>
+                  </Hint>
+                </FieldGroup>
               )}
 
               {format === "video" && (
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">Made for</label>
-                  <Select onValueChange={setPresetId} value={presetId}>
-                    <SelectTrigger>
+                <Field label="Made for">
+                  <Select
+                    items={PRESET_OPTIONS}
+                    onValueChange={(value) => value && setPresetId(value)}
+                    value={presetId}
+                  >
+                    <SelectTrigger className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="custom">Custom settings</SelectItem>
-                      {EXPORT_PRESETS.map((option) => (
-                        <SelectItem key={option.id} value={option.id}>
+                      {PRESET_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
                           {option.label}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
+                </Field>
               )}
 
               {preset && check && (
@@ -296,64 +303,49 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
 
               {!preset && (
                 <>
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium">Resolution</label>
+                  <Field label="Resolution">
                     <Select
-                      onValueChange={(v) =>
-                        setResolution(v as ExportResolution)
-                      }
+                      items={resolutionOptions}
+                      onValueChange={(value) => value && setResolution(value)}
                       value={resolution}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger className="w-full">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {(
-                          Object.keys(RESOLUTION_CONFIGS) as ExportResolution[]
-                        ).map((key) => {
-                          const config = resolutionFor(key, aspectRatio);
-                          return (
-                            <SelectItem key={key} value={key}>
-                              {config.label} ({config.width}×{config.height})
-                            </SelectItem>
-                          );
-                        })}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium">Frame Rate</label>
-                    <Select
-                      onValueChange={(v) => setFps(Number(v) as ExportFps)}
-                      value={String(fps)}
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {FPS_OPTIONS.map((option) => (
-                          <SelectItem
-                            key={option.value}
-                            value={String(option.value)}
-                          >
+                        {resolutionOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
                             {option.label}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
-                  </div>
+                  </Field>
+
+                  <Field label="Frame rate">
+                    <Select
+                      items={FPS_OPTIONS}
+                      onValueChange={(value) => value && setFps(value)}
+                      value={fps}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {FPS_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
                 </>
               )}
 
-              <div className="space-y-2">
-                <label className="text-sm font-medium" htmlFor="export-name">
-                  File name
-                </label>
-                <div className="flex items-center gap-1.5">
-                  <Input
-                    className="min-w-0 flex-1"
-                    id="export-name"
+              <Field label="File name">
+                <InputGroup>
+                  <InputGroupInput
                     onChange={(event) => setName(event.target.value)}
                     onKeyDown={(event) => {
                       if (event.key === "Enter" && canExport) handleExport();
@@ -361,25 +353,23 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
                     spellCheck={false}
                     value={name}
                   />
-                  <span className="text-muted-foreground shrink-0 text-sm">
-                    {extension}
-                  </span>
-                </div>
-              </div>
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupText>{extension}</InputGroupText>
+                  </InputGroupAddon>
+                </InputGroup>
+              </Field>
 
-              {canExport && (
+              {canExport ? (
                 <p className="text-muted-foreground text-xs tabular-nums">
                   {formatDuration(durationSeconds)} ·{" "}
                   {slideCount === 1 ? "1 slide" : `${slideCount} slides`} ·{" "}
                   {estimate}
                 </p>
-              )}
-
-              {!canExport && (
-                <div className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400">
-                  <AlertCircle className="h-4 w-4" />
-                  Add slides before exporting
-                </div>
+              ) : (
+                <Alert variant="warning">
+                  <AlertCircle />
+                  <AlertTitle>Add slides before exporting</AlertTitle>
+                </Alert>
               )}
             </div>
 
@@ -415,32 +405,6 @@ export function ExportDialog({ onOpenChange, open }: ExportDialogProps) {
           </>
         )}
       </DialogContent>
-      <AlertDialog
-        onOpenChange={setIsCancelConfirmOpen}
-        open={isCancelConfirmOpen}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Stop the export?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The export is not finished. If you stop it now, you lose the work
-              done so far.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep exporting</AlertDialogCancel>
-            <AlertDialogAction
-              className={buttonVariants({ variant: "destructive" })}
-              onClick={() => {
-                cancelExport();
-                handleClose();
-              }}
-            >
-              Stop export
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </Dialog>
   );
 }
@@ -452,30 +416,32 @@ function PresetSummary({
   projectAspect,
 }: PresetSummaryProps) {
   const size = resolutionFor(preset.resolution, projectAspect);
+  const warnings = [
+    check.frameMismatch &&
+      `${preset.label} expects a ${aspectLabel(preset.aspectRatio)} frame.`,
+    check.sizeNote,
+    check.lengthNote,
+  ].filter((warning) => typeof warning === "string");
   return (
-    <div className="bg-muted/50 space-y-2 rounded-lg border p-3 text-sm">
-      <p>
+    <Alert variant={warnings.length > 0 ? "warning" : "default"}>
+      <AlertTitle>
         {size.width}×{size.height} at {preset.fps} fps
         {check.maxBitrate &&
           !check.sizeNote &&
           `, kept under ${Math.round(preset.maxBytes! / (1024 * 1024))} MB`}
-      </p>
-      {check.frameMismatch && (
-        <div className="flex items-center justify-between gap-3 text-amber-700 dark:text-amber-400">
-          <span>
-            {preset.label} expects a {aspectLabel(preset.aspectRatio)} frame.
-          </span>
-          <Button onClick={onSwitchFrame} size="sm" variant="outline">
-            Switch frame
-          </Button>
-        </div>
+      </AlertTitle>
+      {warnings.length > 0 && (
+        <AlertDescription>
+          {warnings.map((warning) => (
+            <p key={warning}>{warning}</p>
+          ))}
+          {check.frameMismatch && (
+            <Button onClick={onSwitchFrame} size="sm" variant="outline">
+              Switch frame
+            </Button>
+          )}
+        </AlertDescription>
       )}
-      {check.sizeNote && (
-        <p className="text-amber-700 dark:text-amber-400">{check.sizeNote}</p>
-      )}
-      {check.lengthNote && (
-        <p className="text-amber-700 dark:text-amber-400">{check.lengthNote}</p>
-      )}
-    </div>
+    </Alert>
   );
 }
