@@ -1,5 +1,6 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 
+import { cn } from "@mariusc23/recipes/utils";
 import { Film } from "lucide-react";
 import { memo } from "react";
 
@@ -7,7 +8,6 @@ import type { Photo, Slide } from "@/types";
 
 import { transitionLabel } from "@/components/Editor/transitions";
 import { COLLAGE_LAYOUTS } from "@/data/layouts";
-import { cn } from "@/lib/utils";
 
 import { frameToX } from "./trackGeometry";
 
@@ -75,7 +75,7 @@ export const SlideBlock = memo(function SlideBlock({
       aria-selected={isSelected}
       aria-setsize={slideCount}
       className={cn(
-        "bg-muted absolute top-1.5 cursor-grab overflow-hidden rounded-md text-[10px] ring-1 ring-black/10 transition-[opacity,box-shadow] select-none ring-inset active:cursor-grabbing dark:ring-white/10",
+        "bg-muted absolute top-1.5 cursor-grab overflow-hidden rounded-md text-[10px] ring-1 ring-black/10 transition-[opacity,box-shadow] select-none active:cursor-grabbing dark:ring-white/10",
         isSelected && "ring-primary/70 ring-2",
         isCurrent && "ring-primary z-10 shadow-md ring-2",
         isDragging && "opacity-40",

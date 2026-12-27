@@ -1,6 +1,6 @@
 import type { TitlePlacement as Placement } from "@/utils/arrangeByDate";
 
-import { Button } from "@/components/ui/button";
+import { OptionSwitch } from "@/components/Layout/OptionSwitch";
 
 interface TitlePlacementProps {
   onChange: (placement: Placement) => void;
@@ -15,20 +15,11 @@ const PLACEMENTS: { label: string; value: Placement }[] = [
 
 export function TitlePlacement({ onChange, value }: TitlePlacementProps) {
   return (
-    <div aria-label="Title placement" className="flex gap-2" role="group">
-      {PLACEMENTS.map((placement) => (
-        <Button
-          aria-pressed={value === placement.value}
-          className="flex-1 px-2"
-          key={placement.value}
-          onClick={() => onChange(placement.value)}
-          size="sm"
-          type="button"
-          variant={value === placement.value ? "default" : "outline"}
-        >
-          {placement.label}
-        </Button>
-      ))}
-    </div>
+    <OptionSwitch
+      aria-label="Title placement"
+      onChange={onChange}
+      options={PLACEMENTS}
+      value={value}
+    />
   );
 }

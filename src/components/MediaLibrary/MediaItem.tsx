@@ -1,9 +1,8 @@
+import { cn } from "@mariusc23/recipes/utils";
 import { Check } from "lucide-react";
 import { memo } from "react";
 
 import type { Photo } from "@/types";
-
-import { cn } from "@/lib/utils";
 
 import { VideoBadge } from "./VideoBadge";
 
@@ -29,7 +28,7 @@ export const MediaItem = memo(function MediaItem({
     <div
       aria-checked={isSelected}
       aria-label={photo.file.name}
-      className="group bg-muted focus-visible:ring-ring relative aspect-square cursor-pointer overflow-hidden rounded-md outline-none select-none focus-visible:ring-2"
+      className="group bg-muted focus-visible:ring-ring/40 relative aspect-square cursor-pointer overflow-hidden rounded-md outline-none select-none focus-visible:ring-3"
       draggable
       onClick={(event) => onToggle(photo.id, event)}
       onDragStart={(event) => onDragStart(photo.id, event)}
@@ -46,7 +45,7 @@ export const MediaItem = memo(function MediaItem({
       <img
         alt=""
         className={cn(
-          "h-full w-full object-cover transition-transform duration-200",
+          "duration-slow h-full w-full object-cover transition-transform",
           isSelected ? "scale-[0.92] rounded-sm" : "group-hover:scale-[1.03]"
         )}
         draggable={false}

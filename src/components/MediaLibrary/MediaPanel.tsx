@@ -1,4 +1,20 @@
-import { ImagePlus, LoaderCircle, Plus, Trash2 } from "lucide-react";
+import { Button } from "@mariusc23/react/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@mariusc23/react/empty";
+import { Progress, ProgressLabel } from "@mariusc23/react/progress";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@mariusc23/react/select";
+import { ImagePlus, Plus, Trash2 } from "lucide-react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { AspectRatioId } from "@/types";
@@ -13,15 +29,6 @@ import { useFilePicker } from "@/app/useFilePicker";
 import { setMediaSelection, useWorkspace } from "@/app/workspace";
 import { ImportFailures } from "@/components/Layout/ImportFailures";
 import { Hint, Panel } from "@/components/Layout/Panel";
-import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { layoutsForAspect } from "@/data/layouts";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { ALL_MEDIA, filterMedia, type MediaQuery } from "@/utils/mediaFilter";
@@ -30,7 +37,6 @@ import { MediaFilterBar } from "./MediaFilterBar";
 import { MediaGrid } from "./MediaGrid";
 import { MediaItem } from "./MediaItem";
 import { MediaLibraryTools } from "./MediaLibraryTools";
-import { RemoveMediaDialog } from "./RemoveMediaDialog";
 
 const AUTO_LAYOUT_HINTS: Record<AspectRatioId, string> = {
   "1:1":
@@ -155,26 +161,26 @@ export function MediaPanel() {
         <ImportFailures />
 
         {uploadProgress && (
-          <div className="space-y-2 px-4 pt-3">
-            <div className="text-muted-foreground flex items-center gap-2 text-xs">
-              <LoaderCircle className="size-3.5 animate-spin" />
+          <Progress className="px-4 pt-3" value={progressPercent}>
+            <ProgressLabel className="text-xs">
               Importing {uploadProgress.completed} of {uploadProgress.total}
-            </div>
-            <Progress className="h-1" value={progressPercent} />
-          </div>
+            </ProgressLabel>
+          </Progress>
         )}
 
         {photoList.length === 0 ? (
           !uploadProgress && (
-            <div className="text-muted-foreground flex flex-col items-center gap-2 px-6 py-10 text-center">
-              <ImagePlus className="size-6" strokeWidth={1.5} />
-              <p className="text-foreground text-sm font-medium">
-                No media yet
-              </p>
-              <p className="text-xs">
-                Click Add, or drop photos and videos anywhere in the window.
-              </p>
-            </div>
+            <Empty className="md:p-6">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <ImagePlus />
+                </EmptyMedia>
+                <EmptyTitle>No media yet</EmptyTitle>
+                <EmptyDescription>
+                  Click Add, or drop photos and videos anywhere in the window.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           )
         ) : (
           <>
@@ -207,7 +213,6 @@ export function MediaPanel() {
           </>
         )}
       </Panel>
-      <RemoveMediaDialog />
     </div>
   );
 }
@@ -242,7 +247,7 @@ function handleMediaKeys(event: React.KeyboardEvent, shownIds: string[]) {
     const selection = useWorkspace.getState().mediaSelection;
     if (selection.size === 0) return;
     event.preventDefault();
-    requestMediaRemoval(orderedIds(selection));
+    void requestMediaRemoval(orderedIds(selection));
   }
 }
 
@@ -258,6 +263,14 @@ function SelectionActions() {
   const slides = useGalleryStore((state) => state.slides);
   const selectedSlideIds = useGalleryStore((state) => state.selectedSlideIds);
   const [layoutId, setLayoutId] = useState("auto");
+
+  const layoutOptions = [
+    { label: "Auto layout", value: "auto" },
+    ...layoutsForAspect(aspectRatio).map((layout) => ({
+      label: `${layout.name} (${layout.photoCount})`,
+      value: layout.id,
+    })),
+  ];
 
   const hasEmptySlots = slides.some(
     (slide) =>
@@ -294,38 +307,41 @@ function SelectionActions() {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between text-xs">
+      <div className="flex items-center justify-between text-sm">
         <span className="font-medium">{selection.size} selected</span>
-        <div className="flex items-center gap-3">
-          <button
-            className="text-muted-foreground hover:text-destructive flex items-center gap-1"
-            onClick={() => requestMediaRemoval(orderedSelection())}
+        <div className="flex items-center gap-1">
+          <Button
+            onClick={() => void requestMediaRemoval(orderedSelection())}
+            size="xs"
             title="Remove from library (Delete)"
-            type="button"
+            variant="ghost"
           >
-            <Trash2 className="size-3.5" />
+            <Trash2 />
             Remove
-          </button>
-          <button
-            className="text-muted-foreground hover:text-foreground"
+          </Button>
+          <Button
             onClick={() => setMediaSelection([])}
-            type="button"
+            size="xs"
+            variant="ghost"
           >
             Clear
-          </button>
+          </Button>
         </div>
       </div>
       {selection.size > 1 && (
         <div className="space-y-1.5">
-          <Select onValueChange={setLayoutId} value={layoutId}>
-            <SelectTrigger aria-label="Layout" className="w-full" size="sm">
+          <Select
+            items={layoutOptions}
+            onValueChange={(value) => value && setLayoutId(value)}
+            value={layoutId}
+          >
+            <SelectTrigger aria-label="Layout" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="auto">Auto layout</SelectItem>
-              {layoutsForAspect(aspectRatio).map((layout) => (
-                <SelectItem key={layout.id} value={layout.id}>
-                  {layout.name} ({layout.photoCount})
+              {layoutOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
                 </SelectItem>
               ))}
             </SelectContent>

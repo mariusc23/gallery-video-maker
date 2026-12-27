@@ -1,3 +1,4 @@
+import { IconButton } from "@mariusc23/react/icon-button";
 import { Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef } from "react";
 
@@ -8,7 +9,6 @@ import {
   togglePlayback,
   usePlayerStatus,
 } from "@/components/Preview/playerBridge";
-import { Button } from "@/components/ui/button";
 import { useGalleryStore } from "@/store/useGalleryStore";
 import { BASE_FPS } from "@/utils/clipTiming";
 
@@ -37,20 +37,20 @@ export function Transport({ totalFrames }: { totalFrames: number }) {
 
   return (
     <div className="flex items-center gap-1.5">
-      <Button
-        aria-label={isPlaying ? "Pause" : "Play"}
+      <IconButton
         className="rounded-full"
         disabled={!isReady}
+        label={isPlaying ? "Pause" : "Play"}
         onClick={(event) => togglePlayback(event)}
-        size="icon-sm"
-        title={isPlaying ? "Pause (Space)" : "Play (Space)"}
+        tooltip={isPlaying ? "Pause (Space)" : "Play (Space)"}
+        variant="default"
       >
         {isPlaying ? (
           <Pause className="fill-current" />
         ) : (
           <Play className="translate-x-px fill-current" />
         )}
-      </Button>
+      </IconButton>
       <div className="min-w-24 px-1 font-mono text-xs tabular-nums">
         <span ref={timeRef}>0:00.0</span>
         <span className="text-muted-foreground">
@@ -58,17 +58,13 @@ export function Transport({ totalFrames }: { totalFrames: number }) {
           / {formatTime(totalFrames)}
         </span>
       </div>
-      <Button
-        aria-label={isMuted ? "Unmute" : "Mute"}
-        aria-pressed={isMuted}
+      <IconButton
         disabled={!isReady}
+        label={isMuted ? "Unmute preview" : "Mute preview"}
         onClick={toggleMuted}
-        size="icon-sm"
-        title={isMuted ? "Unmute preview" : "Mute preview"}
-        variant="ghost"
       >
         {isMuted ? <VolumeX /> : <Volume2 />}
-      </Button>
+      </IconButton>
     </div>
   );
 }

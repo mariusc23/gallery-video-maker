@@ -1,21 +1,26 @@
-import { Trash2 } from "lucide-react";
-
-import type { TransitionType } from "@/types";
-
-import { deleteSlidesWithToast } from "@/app/slideActions";
-import { BatchCaptionControls } from "@/components/Captions/BatchCaptionControls";
-import { Field, Hint, Panel, PanelSection } from "@/components/Layout/Panel";
-import { BatchMotionControls } from "@/components/Motion/BatchMotionControls";
-import { Button } from "@/components/ui/button";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Button } from "@mariusc23/react/button";
+import { IconButton } from "@mariusc23/react/icon-button";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { Slider } from "@/components/ui/slider";
+} from "@mariusc23/react/select";
+import { Slider } from "@mariusc23/react/slider";
+import { Trash2 } from "lucide-react";
+
+import { deleteSlidesWithToast } from "@/app/slideActions";
+import { BatchCaptionControls } from "@/components/Captions/BatchCaptionControls";
+import { OptionSwitch } from "@/components/Layout/OptionSwitch";
+import {
+  Field,
+  FieldGroup,
+  Hint,
+  Panel,
+  PanelSection,
+} from "@/components/Layout/Panel";
+import { BatchMotionControls } from "@/components/Motion/BatchMotionControls";
 import { frameAspect, layoutsForAspect } from "@/data/layouts";
 import { beginPointerGesture, recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
@@ -75,15 +80,13 @@ export function BatchInspector() {
           <Button onClick={clearSelection} size="sm" variant="ghost">
             Deselect
           </Button>
-          <Button
-            aria-label={`Delete ${selected.length} slides`}
+          <IconButton
+            label={`Delete ${selected.length} slides`}
             onClick={() => deleteSlidesWithToast(ids)}
-            size="icon-sm"
-            title="Delete selected slides (Delete)"
-            variant="ghost"
+            tooltip="Delete selected slides (Delete)"
           >
             <Trash2 />
-          </Button>
+          </IconButton>
         </>
       }
       subtitle={`${totalSeconds.toFixed(1)} s in total`}
@@ -102,32 +105,31 @@ export function BatchInspector() {
       </PanelSection>
 
       <PanelSection title="Timing">
-        <Field
-          label="Length"
-          value={
-            duration === null ? "Mixed" : `${(duration / 30).toFixed(1)} s`
+        <Slider
+          aria-label="Slide length"
+          formatValue={(seconds) =>
+            duration === null ? "Mixed" : `${seconds.toFixed(1)} s`
           }
-        >
-          <Slider
-            aria-label="Slide length"
-            max={10}
-            min={1}
-            onPointerDown={() => beginPointerGesture("Change duration")}
-            onValueChange={([seconds]) =>
-              batchUpdateSlides(ids, { duration: seconds * 30 })
-            }
-            step={0.5}
-            value={[(duration ?? selected[0]?.duration ?? 90) / 30]}
-          />
-        </Field>
+          label="Length"
+          max={10}
+          min={1}
+          onPointerDownCapture={() => beginPointerGesture("Change duration")}
+          onValueChange={(seconds) =>
+            batchUpdateSlides(ids, { duration: seconds * 30 })
+          }
+          step={0.5}
+          value={(duration ?? selected[0]?.duration ?? 90) / 30}
+        />
         <Field label="Transition to next">
           <Select
-            onValueChange={(type: TransitionType) =>
+            items={TRANSITION_TYPES}
+            onValueChange={(type) =>
+              type &&
               batchUpdateSlides(ids, { transition: { duration: 15, type } })
             }
-            value={transition ?? ""}
+            value={transition}
           >
-            <SelectTrigger aria-label="Transition" className="w-full" size="sm">
+            <SelectTrigger className="w-full">
               <SelectValue placeholder="Mixed" />
             </SelectTrigger>
             <SelectContent>
@@ -140,14 +142,14 @@ export function BatchInspector() {
           </Select>
         </Field>
         {clipSlots.length > 0 && (
-          <Field label="Clip speed">
-            <SegmentedControl
+          <FieldGroup label="Clip speed">
+            <OptionSwitch
               aria-label="Clip speed"
               onChange={setClipSpeed}
               options={CLIP_SPEED_OPTIONS}
               value={speed === null ? null : String(speed)}
             />
-          </Field>
+          </FieldGroup>
         )}
       </PanelSection>
 

@@ -1,20 +1,14 @@
-import {
-  AudioWaveform,
-  Check,
-  Loader2,
-  Music,
-  Play,
-  Square,
-  Trash2,
-} from "lucide-react";
+import { Button } from "@mariusc23/react/button";
+import { IconButton } from "@mariusc23/react/icon-button";
+import { Slider } from "@mariusc23/react/slider";
+import { AudioWaveform, Music, Play, Square, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { AudioTrack } from "@/types";
 
 import { fadeOutSeconds } from "@/audio/musicEnvelope";
 import { MIN_TRACK_SECONDS } from "@/audio/trackDrag";
-import { Button } from "@/components/ui/button";
-import { Slider } from "@/components/ui/slider";
+import { SwitchField } from "@/components/Layout/Panel";
 import { beginPointerGesture, recordChange } from "@/store/history";
 import {
   type AudioTrackUpdate,
@@ -73,7 +67,7 @@ export function MusicTrackCard({ track, videoDuration }: MusicTrackCardProps) {
   return (
     <div className="bg-card space-y-4 rounded-lg border p-3">
       <div className="flex items-center gap-2.5">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+        <span className="bg-chart-3/15 text-chart-3 flex size-8 shrink-0 items-center justify-center rounded-md">
           <Music className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
@@ -84,186 +78,140 @@ export function MusicTrackCard({ track, videoDuration }: MusicTrackCardProps) {
             {track.beats?.length === 0 && " · No beat found"}
           </div>
         </div>
-        <Button
-          aria-label={
+        <IconButton
+          label={
             isAuditioning
               ? `Stop ${track.name}`
               : `Play the trimmed part of ${track.name}`
           }
-          aria-pressed={isAuditioning}
           onClick={toggleAudition}
-          size="icon-sm"
-          title={isAuditioning ? "Stop" : "Play the trimmed part"}
-          variant="ghost"
+          tooltip={isAuditioning ? "Stop" : "Play the trimmed part"}
         >
           {isAuditioning ? <Square /> : <Play />}
-        </Button>
-        <Button
-          aria-label={`Remove ${track.name}`}
+        </IconButton>
+        <IconButton
+          label={`Remove ${track.name}`}
           onClick={() => removeAudioTrack(track.id)}
-          size="icon-sm"
-          variant="ghost"
+          tooltip="Remove"
         >
           <Trash2 />
-        </Button>
+        </IconButton>
       </div>
 
-      <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-        <Control label="Volume" value={`${Math.round(track.volume * 100)}%`}>
-          <Slider
-            aria-label="Volume"
-            max={1}
-            min={0}
-            onPointerDown={() => beginPointerGesture("Change music volume")}
-            onValueChange={([volume]) =>
-              edit("Change music volume", "volume", { volume })
-            }
-            step={0.01}
-            value={[track.volume]}
-          />
-        </Control>
+      <div className="grid grid-cols-2 items-end gap-x-4 gap-y-3 **:data-[slot=slider-value]:text-xs">
+        <Slider
+          formatValue={(volume) => `${Math.round(volume * 100)}%`}
+          label="Volume"
+          max={1}
+          min={0}
+          onPointerDownCapture={() =>
+            beginPointerGesture("Change music volume")
+          }
+          onValueChange={(volume) =>
+            edit("Change music volume", "volume", { volume })
+          }
+          step={0.01}
+          value={track.volume}
+        />
 
-        <Control label="Starts at" value={formatTime(track.startTime)}>
-          <Slider
-            aria-label="Start on the timeline"
-            max={Math.max(videoDuration, track.startTime, 1)}
-            min={0}
-            onPointerDown={() => beginPointerGesture("Move music")}
-            onValueChange={([startTime]) =>
-              edit("Move music", "start", { startTime })
-            }
-            step={0.1}
-            value={[track.startTime]}
-          />
-        </Control>
+        <Slider
+          formatValue={formatTime}
+          label="Starts at"
+          max={Math.max(videoDuration, track.startTime, 1)}
+          min={0}
+          onPointerDownCapture={() => beginPointerGesture("Move music")}
+          onValueChange={(startTime) =>
+            edit("Move music", "start", { startTime })
+          }
+          step={0.1}
+          value={track.startTime}
+        />
 
-        <Control
+        <Slider
           className="col-span-2"
+          formatValue={formatTime}
+          getAriaLabel={(index) => (index === 0 ? "Song start" : "Song end")}
           label="Trim"
-          value={`${formatTime(track.trimStart)}–${formatTime(trimEnd)}`}
-        >
-          <Slider
-            aria-label="Trim music"
-            max={track.duration}
-            min={0}
-            minStepsBetweenThumbs={Math.min(
-              MIN_TRACK_SECONDS * 10,
-              Math.floor(track.duration * 10)
-            )}
-            onPointerDown={() => beginPointerGesture("Trim music")}
-            onValueChange={([trimStart, end]) =>
-              edit("Trim music", "trim", {
-                trimEnd: end >= track.duration ? undefined : end,
-                trimStart,
-              })
-            }
-            step={0.1}
-            value={[track.trimStart, trimEnd]}
-          />
-        </Control>
+          max={track.duration}
+          min={0}
+          minStepsBetweenValues={Math.min(
+            MIN_TRACK_SECONDS * 10,
+            Math.floor(track.duration * 10)
+          )}
+          onPointerDownCapture={() => beginPointerGesture("Trim music")}
+          onValueChange={([trimStart, end]) => {
+            edit("Trim music", "trim", {
+              trimEnd: end >= track.duration ? undefined : end,
+              trimStart,
+            });
+          }}
+          step={0.1}
+          thumbCollisionBehavior="none"
+          value={[track.trimStart, trimEnd]}
+        />
 
-        <Control label="Fade in" value={`${track.fadeIn.toFixed(1)}s`}>
-          <Slider
-            aria-label="Fade in"
-            max={MAX_FADE_SECONDS}
-            min={0}
-            onPointerDown={() => beginPointerGesture("Change music fade")}
-            onValueChange={([fadeIn]) =>
-              edit("Change music fade", "fadeIn", { fadeIn })
-            }
-            step={0.1}
-            value={[track.fadeIn]}
-          />
-        </Control>
-
-        <Control
-          label="Fade out"
-          value={
-            autoFadeOut > track.fadeOut
-              ? `${autoFadeOut.toFixed(1)}s at video end`
-              : `${track.fadeOut.toFixed(1)}s`
+        <Slider
+          formatValue={(fadeIn) => `${fadeIn.toFixed(1)}s`}
+          label="Fade in"
+          max={MAX_FADE_SECONDS}
+          min={0}
+          onPointerDownCapture={() => beginPointerGesture("Change music fade")}
+          onValueChange={(fadeIn) =>
+            edit("Change music fade", "fadeIn", { fadeIn })
           }
-        >
-          <Slider
-            aria-label="Fade out"
-            max={MAX_FADE_SECONDS}
-            min={0}
-            onPointerDown={() => beginPointerGesture("Change music fade")}
-            onValueChange={([fadeOut]) =>
-              edit("Change music fade", "fadeOut", { fadeOut })
-            }
-            step={0.1}
-            value={[track.fadeOut]}
-          />
-        </Control>
+          step={0.1}
+          value={track.fadeIn}
+        />
+
+        <Slider
+          formatValue={(fadeOut) =>
+            autoFadeOut > fadeOut
+              ? `${autoFadeOut.toFixed(1)}s at video end`
+              : `${fadeOut.toFixed(1)}s`
+          }
+          label="Fade out"
+          max={MAX_FADE_SECONDS}
+          min={0}
+          onPointerDownCapture={() => beginPointerGesture("Change music fade")}
+          onValueChange={(fadeOut) =>
+            edit("Change music fade", "fadeOut", { fadeOut })
+          }
+          step={0.1}
+          value={track.fadeOut}
+        />
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5">
+      <SwitchField
+        checked={track.duckUnderClips}
+        hint="Lowers the music while a video clip plays its own sound."
+        label="Quieter under clips"
+        onChange={() =>
+          recordChange(
+            track.duckUnderClips
+              ? "Stop lowering music under clips"
+              : "Lower music under clips",
+            () =>
+              updateAudioTrack(track.id, {
+                duckUnderClips: !track.duckUnderClips,
+              })
+          )
+        }
+      />
+
+      <div className="flex flex-wrap items-center gap-2">
         <Button
-          aria-pressed={track.duckUnderClips}
-          className="h-7 text-xs"
-          onClick={() =>
-            recordChange(
-              track.duckUnderClips
-                ? "Stop lowering music under clips"
-                : "Lower music under clips",
-              () =>
-                updateAudioTrack(track.id, {
-                  duckUnderClips: !track.duckUnderClips,
-                })
-            )
-          }
-          size="sm"
-          title="Lower the music while a video clip plays its own sound"
-          variant={track.duckUnderClips ? "secondary" : "ghost"}
-        >
-          {track.duckUnderClips ? <Check /> : null}
-          Quieter under clips
-        </Button>
-        <Button
-          className="h-7 text-xs"
-          disabled={isDetecting}
+          loading={isDetecting}
           onClick={() => void detectTrackBeats(track)}
           size="sm"
-          variant="ghost"
+          variant="outline"
         >
-          {isDetecting ? (
-            <Loader2 className="animate-spin" />
-          ) : (
-            <AudioWaveform />
-          )}
-          {isDetecting
-            ? "Finding beats…"
-            : track.beats
-              ? "Detect again"
-              : "Detect beats"}
+          <AudioWaveform />
+          {track.beats ? "Detect again" : "Detect beats"}
         </Button>
         {detectionError && (
           <span className="text-destructive text-xs">{detectionError}</span>
         )}
       </div>
-    </div>
-  );
-}
-
-function Control({
-  children,
-  className,
-  label,
-  value,
-}: {
-  children: React.ReactNode;
-  className?: string;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className={className}>
-      <div className="mb-2 flex items-center justify-between gap-2 text-xs">
-        <span className="font-medium">{label}</span>
-        <span className="text-muted-foreground tabular-nums">{value}</span>
-      </div>
-      {children}
     </div>
   );
 }

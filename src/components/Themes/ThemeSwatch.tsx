@@ -1,6 +1,6 @@
-import type { Theme } from "@/data/themes";
+import { cn } from "@mariusc23/recipes/utils";
 
-import { cn } from "@/lib/utils";
+import type { Theme } from "@/data/themes";
 
 export function ThemeSwatch({
   aspect,

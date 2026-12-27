@@ -1,11 +1,12 @@
+import { Button } from "@mariusc23/react/button";
+import { IconButton } from "@mariusc23/react/icon-button";
+import { Slider } from "@mariusc23/react/slider";
+import { Tabs, TabsList, TabsTrigger } from "@mariusc23/react/tabs";
 import { Pause, Play } from "lucide-react";
 
 import type { Photo, SlotCropConfig, SlotMotion } from "@/types";
 
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Slider } from "@/components/ui/slider";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SwitchField } from "@/components/Layout/Panel";
 import { beginPointerGesture } from "@/store/history";
 import { MAX_MOTION_SCALE } from "@/utils/framing";
 import {
@@ -53,39 +54,35 @@ export function MotionControls({
     onMotionChange(directedMotion(direction, crop, photo, slotAspect));
   };
 
-  const handleZoom = (value: number[]) => {
+  const handleZoom = (scale: number) => {
     if (!motion) return;
     onMotionChange(
-      { ...motion, [target]: { ...motion[target], scale: value[0] } },
+      { ...motion, [target]: { ...motion[target], scale } },
       { mergeKey: `motion-zoom:${target}` }
     );
   };
 
   return (
     <div className="space-y-3 rounded-lg border p-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <Label>Ken Burns motion</Label>
-          <p className="text-muted-foreground text-xs">
-            {motion
-              ? "Moves from the start framing to the end framing over the slide"
-              : "Slowly zoom and pan across the picture"}
-          </p>
-        </div>
-        <Button onClick={handleToggle} size="sm" variant="outline">
-          {motion ? "Turn off" : "Turn on"}
-        </Button>
-      </div>
+      <SwitchField
+        checked={motion !== undefined}
+        hint={
+          motion
+            ? "Moves from the start framing to the end framing over the slide"
+            : "Slowly zoom and pan across the picture"
+        }
+        label="Ken Burns motion"
+        onChange={handleToggle}
+      />
 
       {motion && (
         <>
           <div className="flex flex-wrap gap-1">
             {MOTION_DIRECTIONS.map((direction) => (
               <Button
-                className="h-7 px-2 text-xs"
                 key={direction.value}
                 onClick={() => handleDirection(direction.value)}
-                size="sm"
+                size="xs"
                 variant="secondary"
               >
                 {direction.label}
@@ -103,33 +100,26 @@ export function MotionControls({
                 <TabsTrigger value="end">End</TabsTrigger>
               </TabsList>
             </Tabs>
-            <Button
-              aria-label={isPlaying ? "Stop preview" : "Play motion"}
+            <IconButton
+              label={isPlaying ? "Stop preview" : "Play motion"}
               onClick={onTogglePlay}
-              size="icon-sm"
-              title={isPlaying ? "Stop preview" : "Play motion"}
+              size="icon"
               variant="outline"
             >
               {isPlaying ? <Pause /> : <Play />}
-            </Button>
+            </IconButton>
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label>Zoom</Label>
-              <span className="text-muted-foreground text-sm">
-                {motion[target].scale.toFixed(2)}×
-              </span>
-            </div>
-            <Slider
-              max={MAX_MOTION_SCALE}
-              min={1}
-              onPointerDown={() => beginPointerGesture("Adjust motion")}
-              onValueChange={handleZoom}
-              step={0.01}
-              value={[motion[target].scale]}
-            />
-          </div>
+          <Slider
+            formatValue={(scale) => `${scale.toFixed(2)}×`}
+            label="Zoom"
+            max={MAX_MOTION_SCALE}
+            min={1}
+            onPointerDownCapture={() => beginPointerGesture("Adjust motion")}
+            onValueChange={handleZoom}
+            step={0.01}
+            value={motion[target].scale}
+          />
         </>
       )}
     </div>

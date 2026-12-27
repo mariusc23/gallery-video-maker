@@ -1,3 +1,7 @@
+import { Button } from "@mariusc23/react/button";
+import { IconButton } from "@mariusc23/react/icon-button";
+import { Separator } from "@mariusc23/react/separator";
+import { ThemeSwitch } from "@mariusc23/react/theme-switch";
 import {
   Download,
   GalleryHorizontalEnd,
@@ -11,12 +15,10 @@ import type { OpenedProjectFile } from "@/components/Project/LoadProjectDialog";
 
 import { MOD_KEY, SHIFT_KEY } from "@/app/keys";
 import { openShortcuts } from "@/app/shortcutList";
-import { Button } from "@/components/ui/button";
 import { UpdateButton } from "@/components/UpdateButton";
 import { redo, undo, useHistoryStore } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
-import { ColorSchemeMenu } from "./ColorSchemeMenu";
 import { FileMenu } from "./FileMenu";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 
@@ -46,7 +48,7 @@ export function TopBar({
     <header className="app-titlebar bg-background flex h-12 shrink-0 items-center gap-1 border-b px-3">
       <div
         aria-hidden
-        className="from-primary mr-1 flex size-7 shrink-0 items-center justify-center rounded-lg bg-linear-to-br to-fuchsia-500 text-white shadow-sm"
+        className="bg-primary text-primary-foreground mr-1 flex size-7 shrink-0 items-center justify-center rounded-md"
         title="Gallery Video Maker"
       >
         <GalleryHorizontalEnd className="size-4" />
@@ -57,21 +59,19 @@ export function TopBar({
         onOpenRecent={onOpenRecent}
         onSave={onSave}
       />
-      <div className="bg-border mx-1 h-5 w-px shrink-0" />
+      <Separator className="mx-1 my-auto h-5" orientation="vertical" />
       <HistoryButtons />
 
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <UpdateButton />
-        <Button
-          aria-label="Keyboard shortcuts (?)"
+        <IconButton
+          className="max-sm:hidden"
+          label="Keyboard shortcuts (?)"
           onClick={openShortcuts}
-          size="icon-sm"
-          title="Keyboard shortcuts (?)"
-          variant="ghost"
         >
           <Keyboard />
-        </Button>
-        <ColorSchemeMenu />
+        </IconButton>
+        <ThemeSwitch aria-label="Appearance" />
         <Button
           disabled={!hasMedia}
           onClick={onMakeVideo}
@@ -84,7 +84,7 @@ export function TopBar({
           variant="outline"
         >
           <WandSparkles />
-          Make video
+          <span className="max-sm:sr-only">Make video</span>
         </Button>
         <Button
           disabled={!hasSlides}
@@ -97,7 +97,7 @@ export function TopBar({
           }
         >
           <Download />
-          Export
+          <span className="max-sm:sr-only">Export</span>
         </Button>
       </div>
       <ShortcutsDialog />
@@ -117,28 +117,12 @@ function HistoryButtons() {
 
   return (
     <div className="flex">
-      <span title={undoTitle}>
-        <Button
-          aria-label={undoTitle}
-          disabled={!undoLabel}
-          onClick={undo}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <Undo2 />
-        </Button>
-      </span>
-      <span title={redoTitle}>
-        <Button
-          aria-label={redoTitle}
-          disabled={!redoLabel}
-          onClick={redo}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <Redo2 />
-        </Button>
-      </span>
+      <IconButton disabled={!undoLabel} label={undoTitle} onClick={undo}>
+        <Undo2 />
+      </IconButton>
+      <IconButton disabled={!redoLabel} label={redoTitle} onClick={redo}>
+        <Redo2 />
+      </IconButton>
     </div>
   );
 }

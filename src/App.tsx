@@ -1,3 +1,6 @@
+import { confirm, ConfirmDialog } from "@mariusc23/react/alert-dialog";
+import { Toaster } from "@mariusc23/react/toast";
+import { TooltipProvider } from "@mariusc23/react/tooltip";
 import {
   lazy,
   Suspense,
@@ -29,17 +32,12 @@ import { MediaPanel } from "@/components/MediaLibrary/MediaPanel";
 import { MusicPanel } from "@/components/Music/MusicPanel";
 import { Stage } from "@/components/Preview/Stage";
 import {
-  LoadConfirmDialog,
-  type ReplaceAction,
-} from "@/components/Project/LoadConfirmDialog";
-import {
   LoadProjectDialog,
   type OpenedProjectFile,
 } from "@/components/Project/LoadProjectDialog";
 import { StylePanel } from "@/components/Themes/StylePanel";
 import { Timeline } from "@/components/Timeline/Timeline";
 import { TopBar } from "@/components/TopBar/TopBar";
-import { Toaster } from "@/components/ui/toast";
 import { startAutosave } from "@/project/autosave";
 import { useDocumentStore } from "@/project/documentStore";
 import { startNewProject } from "@/project/newProject";
@@ -66,9 +64,6 @@ function App() {
   const [isLoadDialogOpen, setIsLoadDialogOpen] = useState(
     launchAction === "open"
   );
-  const [confirmAction, setConfirmAction] = useState<null | ReplaceAction>(
-    null
-  );
   const [pendingProject, setPendingProject] =
     useState<null | OpenedProjectFile>(null);
   const panel = useWorkspace((state) => state.panel);
@@ -88,33 +83,50 @@ function App() {
     void startAutosave({ fresh: launchAction !== null });
   }, []);
 
-  const handleLoadProject = useCallback(() => {
+  const handleLoadProject = useCallback(async () => {
     if (hasContent(useGalleryStore.getState())) {
-      setConfirmAction("load");
-    } else {
-      setIsLoadDialogOpen(true);
+      const confirmed = await confirm({
+        confirmLabel: "Load Project",
+        description:
+          "Loading a project will replace all current media and slides. Any unsaved changes will be lost.",
+        title: "Replace current project?",
+      });
+      if (!confirmed) {
+        setPendingProject(null);
+        return;
+      }
     }
+    setIsLoadDialogOpen(true);
   }, []);
 
-  const handleNewProject = useCallback(() => {
+  const handleOpenProjectFile = useCallback(
+    (project: OpenedProjectFile) => {
+      setPendingProject(project);
+      void handleLoadProject();
+    },
+    [handleLoadProject]
+  );
+
+  const handleNewProject = useCallback(async () => {
     const hasUnsavedWork =
       hasContent(useGalleryStore.getState()) &&
       useDocumentStore.getState().isDirty;
-    if (hasUnsavedWork) setConfirmAction("new");
-    else startNewProject();
+    if (hasUnsavedWork) {
+      const confirmed = await confirm({
+        confirmLabel: "Start new project",
+        description:
+          "A new project starts with no media, slides or music. Any unsaved changes will be lost, and you cannot undo this.",
+        destructive: true,
+        title: "Start a new project?",
+      });
+      if (!confirmed) return;
+    }
+    startNewProject();
   }, []);
 
   const handleSaveProject = useCallback(
     ({ saveAs }: { saveAs: boolean }) => void saveProject({ saveAs }),
     []
-  );
-
-  const handleOpenProjectFile = useCallback(
-    (project: OpenedProjectFile) => {
-      setPendingProject(project);
-      handleLoadProject();
-    },
-    [handleLoadProject]
   );
 
   const handleDroppedProject = useCallback(
@@ -146,106 +158,96 @@ function App() {
   const isDraggingFiles = useFileDrop(handleDroppedProject);
 
   return (
-    <div className="flex h-dvh flex-col">
-      <TopBar
-        onExport={() => setIsExportDialogOpen(true)}
-        onMakeVideo={() => setIsMakeVideoOpen(true)}
-        onNew={handleNewProject}
-        onOpen={handleLoadProject}
-        onOpenRecent={handleOpenProjectFile}
-        onSave={handleSaveProject}
-      />
-      <div className="flex min-h-0 flex-1">
-        <SideRail />
-        {SidePanelContent && (
-          <>
-            <aside
-              className="bg-panel flex min-h-0 min-w-60 shrink flex-col border-r"
-              ref={panelRef}
-              style={{ width: panelWidth }}
-            >
-              <ErrorBoundary
-                className="flex-1"
-                name={`${panel} panel`}
-                resetKeys={[panel]}
+    <TooltipProvider>
+      <div className="flex h-dvh flex-col">
+        <TopBar
+          onExport={() => setIsExportDialogOpen(true)}
+          onMakeVideo={() => setIsMakeVideoOpen(true)}
+          onNew={() => void handleNewProject()}
+          onOpen={handleLoadProject}
+          onOpenRecent={handleOpenProjectFile}
+          onSave={handleSaveProject}
+        />
+        <div className="flex min-h-0 flex-1">
+          <SideRail />
+          {SidePanelContent && (
+            <>
+              <aside
+                className="bg-card flex min-h-0 min-w-60 shrink flex-col border-r"
+                ref={panelRef}
+                style={{ width: panelWidth }}
               >
-                <SidePanelContent />
-              </ErrorBoundary>
-            </aside>
-            <ResizeHandle
-              label="Resize side panel"
-              limits={PANEL_WIDTH}
-              onResize={(size) => resizePane("panelWidth", size)}
-              orientation="vertical"
-              pane={panelRef}
-              side="before"
-              size={panelWidth}
+                <ErrorBoundary
+                  className="flex-1"
+                  name={`${panel} panel`}
+                  resetKeys={[panel]}
+                >
+                  <SidePanelContent />
+                </ErrorBoundary>
+              </aside>
+              <ResizeHandle
+                label="Resize side panel"
+                limits={PANEL_WIDTH}
+                onResize={(size) => resizePane("panelWidth", size)}
+                orientation="vertical"
+                pane={panelRef}
+                side="before"
+                size={panelWidth}
+              />
+            </>
+          )}
+          <ErrorBoundary className="bg-muted min-w-80 flex-1" name="preview">
+            <Stage
+              onMakeVideo={() => setIsMakeVideoOpen(true)}
+              onOpenProject={handleLoadProject}
+              onOpenRecent={handleOpenProjectFile}
             />
-          </>
-        )}
-        <ErrorBoundary className="bg-stage min-w-80 flex-1" name="preview">
-          <Stage
-            onMakeVideo={() => setIsMakeVideoOpen(true)}
-            onOpenProject={handleLoadProject}
-            onOpenRecent={handleOpenProjectFile}
-          />
-        </ErrorBoundary>
-        <InspectorRegion />
-      </div>
-      <ResizeHandle
-        label="Resize timeline"
-        limits={TIMELINE_HEIGHT}
-        onResize={(size) => resizePane("timelineHeight", size)}
-        orientation="horizontal"
-        pane={timelineRef}
-        side="after"
-        size={timelineHeight}
-      />
-      {/* The timeline fits its lanes. The stored height is the most it
+          </ErrorBoundary>
+          <InspectorRegion />
+        </div>
+        <ResizeHandle
+          label="Resize timeline"
+          limits={TIMELINE_HEIGHT}
+          onResize={(size) => resizePane("timelineHeight", size)}
+          orientation="horizontal"
+          pane={timelineRef}
+          side="after"
+          size={timelineHeight}
+        />
+        {/* The timeline fits its lanes. The stored height is the most it
           can take before it scrolls, so it has no empty space below the
           lanes. */}
-      <div
-        className="flex shrink-0 flex-col"
-        ref={timelineRef}
-        style={{ maxHeight: `min(60dvh, ${timelineHeight}px)` }}
-      >
-        <ErrorBoundary className="bg-panel border-t" name="timeline">
-          <Timeline />
-        </ErrorBoundary>
-      </div>
-      <Toaster />
+        <div
+          className="flex shrink-0 flex-col"
+          ref={timelineRef}
+          style={{ maxHeight: `min(60dvh, ${timelineHeight}px)` }}
+        >
+          <ErrorBoundary className="bg-card border-t" name="timeline">
+            <Timeline />
+          </ErrorBoundary>
+        </div>
+        <Toaster />
 
-      {isMakeVideoOpen && (
-        <MakeVideoDialog onOpenChange={setIsMakeVideoOpen} open />
-      )}
-      {isExportDialogOpen && (
-        <Suspense>
-          <ExportDialog onOpenChange={setIsExportDialogOpen} open />
-        </Suspense>
-      )}
-      <LoadProjectDialog
-        onOpenChange={(open) => {
-          setIsLoadDialogOpen(open);
-          if (!open) setPendingProject(null);
-        }}
-        open={isLoadDialogOpen}
-        pendingFile={pendingProject}
-      />
-      <LoadConfirmDialog
-        action={confirmAction ?? "load"}
-        onCancel={() => {
-          setConfirmAction(null);
-          setPendingProject(null);
-        }}
-        onConfirm={() => {
-          setConfirmAction(null);
-          if (confirmAction === "new") startNewProject();
-          else setIsLoadDialogOpen(true);
-        }}
-        open={confirmAction !== null}
-      />
-      <DropOverlay visible={isDraggingFiles} />
-    </div>
+        {isMakeVideoOpen && (
+          <MakeVideoDialog onOpenChange={setIsMakeVideoOpen} open />
+        )}
+        {isExportDialogOpen && (
+          <Suspense>
+            <ExportDialog onOpenChange={setIsExportDialogOpen} open />
+          </Suspense>
+        )}
+        <LoadProjectDialog
+          onOpenChange={(open) => {
+            setIsLoadDialogOpen(open);
+            if (!open) setPendingProject(null);
+          }}
+          open={isLoadDialogOpen}
+          pendingFile={pendingProject}
+        />
+        <ConfirmDialog />
+        <DropOverlay visible={isDraggingFiles} />
+      </div>
+    </TooltipProvider>
   );
 }
 
@@ -253,7 +255,7 @@ function InspectorRegion() {
   const currentSlideId = useGalleryStore((state) => state.currentSlideId);
   return (
     <ErrorBoundary
-      className="bg-panel w-70 shrink-0 border-l"
+      className="bg-card w-70 shrink-0 border-l"
       name="inspector"
       resetKeys={[currentSlideId]}
     >

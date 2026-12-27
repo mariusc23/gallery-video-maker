@@ -1,19 +1,26 @@
-import { Trash2 } from "lucide-react";
-
-import type { Slide, TransitionType } from "@/types";
-
-import { deleteSlidesWithToast } from "@/app/slideActions";
-import { CaptionEditor } from "@/components/Captions/CaptionEditor";
-import { Field, Hint, Panel, PanelSection } from "@/components/Layout/Panel";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@mariusc23/react/icon-button";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { Slider } from "@/components/ui/slider";
+} from "@mariusc23/react/select";
+import { Slider } from "@mariusc23/react/slider";
+import { Trash2 } from "lucide-react";
+
+import type { Slide } from "@/types";
+
+import { deleteSlidesWithToast } from "@/app/slideActions";
+import { CaptionEditor } from "@/components/Captions/CaptionEditor";
+import {
+  Field,
+  FieldGroup,
+  Hint,
+  Panel,
+  PanelSection,
+  SwitchField,
+} from "@/components/Layout/Panel";
 import {
   COLLAGE_LAYOUTS,
   frameAspect,
@@ -58,15 +65,13 @@ export function SlideInspector({ slide }: { slide: Slide }) {
   return (
     <Panel
       actions={
-        <Button
-          aria-label="Delete slide"
+        <IconButton
+          label="Delete slide"
           onClick={() => deleteSlidesWithToast([slide.id])}
-          size="icon-sm"
-          title="Delete slide (Delete)"
-          variant="ghost"
+          tooltip="Delete slide (Delete)"
         >
           <Trash2 />
-        </Button>
+        </IconButton>
       }
       subtitle={`${isTitle ? "Title" : (layout?.name ?? "Unknown layout")} · ${seconds.toFixed(1)} s`}
       title={`Slide ${slideIndex + 1} of ${slideCount}`}
@@ -88,11 +93,16 @@ export function SlideInspector({ slide }: { slide: Slide }) {
           </PanelSection>
           <PanelSection title="Media">
             <SlideMediaSlots slide={slide} />
-            <Button
-              aria-pressed={slide.blurred ?? false}
-              className="w-full"
+            <SwitchField
+              checked={slide.blurred ?? false}
               disabled={hasVideo && !slide.blurred}
-              onClick={() =>
+              hint={
+                hasVideo
+                  ? "Slides with a video cannot be blurred."
+                  : "Blurred photos make a background for a title."
+              }
+              label="Blur photos"
+              onChange={() =>
                 recordChange(
                   slide.blurred ? "Show photos sharp" : "Blur photos",
                   () =>
@@ -101,16 +111,7 @@ export function SlideInspector({ slide }: { slide: Slide }) {
                     })
                 )
               }
-              size="sm"
-              variant={slide.blurred ? "default" : "outline"}
-            >
-              Blur photos
-            </Button>
-            <Hint>
-              {hasVideo
-                ? "Slides with a video cannot be blurred."
-                : "Blurred photos make a background for a title."}
-            </Hint>
+            />
           </PanelSection>
         </>
       )}
@@ -120,33 +121,36 @@ export function SlideInspector({ slide }: { slide: Slide }) {
       </PanelSection>
 
       <PanelSection title="Timing">
-        <Field label="Length" value={`${seconds.toFixed(1)} s`}>
-          {clipDuration === null ? (
-            <Slider
-              aria-label="Slide length"
-              max={10}
-              min={1}
-              onPointerDown={() => beginPointerGesture("Change duration")}
-              onValueChange={([value]) =>
-                recordChange(
-                  "Change duration",
-                  () => updateSlide(slide.id, { duration: value * 30 }),
-                  { mergeKey: `duration:${slide.id}` }
-                )
-              }
-              step={0.5}
-              value={[seconds]}
-            />
-          ) : (
+        {clipDuration === null ? (
+          <Slider
+            formatValue={(value) => `${value.toFixed(1)} s`}
+            label="Length"
+            max={10}
+            min={1}
+            onPointerDownCapture={() => beginPointerGesture("Change duration")}
+            onValueChange={(value) =>
+              recordChange(
+                "Change duration",
+                () => updateSlide(slide.id, { duration: value * 30 }),
+                { mergeKey: `duration:${slide.id}` }
+              )
+            }
+            step={0.5}
+            value={seconds}
+          />
+        ) : (
+          <FieldGroup label="Length" value={`${seconds.toFixed(1)} s`}>
             <Hint>
               The slide plays the whole trimmed clip. Trim the clip to change
               its length.
             </Hint>
-          )}
-        </Field>
+          </FieldGroup>
+        )}
         <Field label="Transition to next">
           <Select
-            onValueChange={(type: TransitionType) =>
+            items={TRANSITION_TYPES}
+            onValueChange={(type) =>
+              type &&
               recordChange("Change transition", () =>
                 updateSlide(slide.id, {
                   transition: { ...slide.transition, type },
@@ -155,7 +159,7 @@ export function SlideInspector({ slide }: { slide: Slide }) {
             }
             value={slide.transition.type}
           >
-            <SelectTrigger aria-label="Transition" className="w-full" size="sm">
+            <SelectTrigger className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

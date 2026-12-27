@@ -1,4 +1,4 @@
-import { Label } from "@/components/ui/label";
+import { FieldGroup, Hint } from "@/components/Layout/Panel";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 import { CaptionPositionPicker } from "./CaptionPositionPicker";
@@ -17,8 +17,7 @@ export function BatchCaptionControls() {
   const shared = positions.size === 1 ? [...positions][0] : null;
 
   return (
-    <div className="space-y-2">
-      <Label className="text-xs">Caption position</Label>
+    <FieldGroup label="Caption position">
       <CaptionPositionPicker
         onChange={(position) =>
           updateCaptions(
@@ -28,10 +27,10 @@ export function BatchCaptionControls() {
         }
         value={shared}
       />
-      <p className="text-muted-foreground text-xs">
+      <Hint>
         Applies now to the {captioned.length} selected slide
         {captioned.length === 1 ? "" : "s"} with a caption
-      </p>
-    </div>
+      </Hint>
+    </FieldGroup>
   );
 }

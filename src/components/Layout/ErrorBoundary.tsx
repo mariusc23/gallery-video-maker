@@ -1,8 +1,15 @@
+import { Button } from "@mariusc23/react/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@mariusc23/react/empty";
+import { cn } from "@mariusc23/recipes/utils";
 import { CircleAlert, RotateCw } from "lucide-react";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { isAutosaveSupported } from "@/project/autosave";
 
 interface ErrorBoundaryProps {
@@ -67,24 +74,21 @@ function RegionFailure({
   onRetry: () => void;
 }) {
   return (
-    <div
-      className={cn(
-        "flex min-h-0 min-w-0 flex-col items-center justify-center gap-3 overflow-auto p-6 text-center",
-        className
-      )}
+    <Empty
+      className={cn("min-h-0 flex-initial overflow-auto md:p-6", className)}
       role="alert"
     >
-      <span className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-full">
-        <CircleAlert className="size-5" />
-      </span>
-      <div className="space-y-1">
-        <p className="text-sm font-medium">The {name} stopped working</p>
-        <p className="text-muted-foreground text-xs">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <CircleAlert />
+        </EmptyMedia>
+        <EmptyTitle>The {name} stopped working</EmptyTitle>
+        <EmptyDescription>
           {isAutosaveSupported()
             ? "Your work is autosaved, so it is safe to reload."
             : "Save your project before you reload."}
-        </p>
-      </div>
+        </EmptyDescription>
+      </EmptyHeader>
       <div className="flex flex-wrap justify-center gap-2">
         <Button onClick={onRetry} size="sm">
           Try again
@@ -98,7 +102,7 @@ function RegionFailure({
           Reload
         </Button>
       </div>
-    </div>
+    </Empty>
   );
 }
 

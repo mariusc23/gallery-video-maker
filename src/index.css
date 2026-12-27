@@ -1,95 +1,10 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-
-@custom-variant dark (&:is(.dark *));
-
-:root {
-  color-scheme: light;
-  --radius: 0.5rem;
-  --background: oklch(0.975 0.003 275);
-  --foreground: oklch(0.22 0.012 275);
-  --panel: oklch(1 0 0);
-  --stage: oklch(0.94 0.004 275);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0.012 275);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.22 0.012 275);
-  --primary: oklch(0.55 0.2 278);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.95 0.005 275);
-  --secondary-foreground: oklch(0.25 0.012 275);
-  --muted: oklch(0.955 0.004 275);
-  --muted-foreground: oklch(0.5 0.012 275);
-  --accent: oklch(0.95 0.008 278);
-  --accent-foreground: oklch(0.22 0.012 275);
-  --destructive: oklch(0.577 0.215 27);
-  --border: oklch(0.905 0.006 275);
-  --input: oklch(0.88 0.006 275);
-  --ring: oklch(0.55 0.2 278);
-  --playhead: oklch(0.63 0.22 25);
-}
-
-.dark {
-  color-scheme: dark;
-  --background: oklch(0.165 0.006 275);
-  --foreground: oklch(0.95 0.004 275);
-  --panel: oklch(0.2 0.007 275);
-  --stage: oklch(0.13 0.005 275);
-  --card: oklch(0.225 0.008 275);
-  --card-foreground: oklch(0.95 0.004 275);
-  --popover: oklch(0.235 0.008 275);
-  --popover-foreground: oklch(0.95 0.004 275);
-  --primary: oklch(0.62 0.19 278);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.27 0.008 275);
-  --secondary-foreground: oklch(0.95 0.004 275);
-  --muted: oklch(0.255 0.007 275);
-  --muted-foreground: oklch(0.69 0.01 275);
-  --accent: oklch(0.285 0.012 278);
-  --accent-foreground: oklch(0.97 0.004 275);
-  --destructive: oklch(0.66 0.19 24);
-  --border: oklch(1 0 0 / 9%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.68 0.17 278);
-  --playhead: oklch(0.7 0.19 25);
-}
-
-@theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-panel: var(--panel);
-  --color-stage: var(--stage);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-playhead: var(--playhead);
-}
+@import "@mariusc23/react/styles.css";
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
   html,
   body {
-    @apply bg-background text-foreground h-full overflow-hidden antialiased;
+    @apply h-full overflow-hidden;
   }
   * {
     scrollbar-color: color-mix(
@@ -102,6 +17,13 @@
   }
 }
 
+/* Toasts have an Undo action, so they stay up while the user works. Over the
+   preview they do not hide the timeline or the inspector. */
+[data-slot="toast-viewport"] {
+  bottom: calc(anchor(--stage bottom, 0px) + 1rem);
+  right: max(1rem, calc(anchor(--stage right, 0px) + 1rem));
+}
+
 @media (display-mode: window-controls-overlay) {
   .app-titlebar {
     padding-left: env(titlebar-area-x, 0);
@@ -112,7 +34,7 @@
     app-region: drag;
   }
 
-  .app-titlebar :is(button, a, input, [role="progressbar"]) {
+  .app-titlebar :is(button, a, input, label, [role="progressbar"]) {
     -webkit-app-region: no-drag;
     app-region: no-drag;
   }

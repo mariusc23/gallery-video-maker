@@ -1,9 +1,9 @@
+import { Button } from "@mariusc23/react/button";
 import { useState } from "react";
 
 import { withUndoToast } from "@/app/notify";
-import { Field, Hint } from "@/components/Layout/Panel";
-import { Button } from "@/components/ui/button";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { OptionSwitch } from "@/components/Layout/OptionSwitch";
+import { FieldGroup, Hint } from "@/components/Layout/Panel";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 const BEATS_PER_SLIDE = ["1", "2", "4", "8"].map((value) => ({
@@ -26,15 +26,15 @@ export function FitToBeatsControl() {
   const count = Number(beatsPerSlide);
 
   return (
-    <Field label="Beats per slide">
-      <SegmentedControl
+    <FieldGroup label="Beats per slide">
+      <OptionSwitch
         aria-label="Beats per slide"
         disabled={!beatTrack}
         onChange={setBeatsPerSlide}
         options={BEATS_PER_SLIDE}
         value={beatsPerSlide}
       />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button
           className="flex-1"
           disabled={!beatTrack || slideCount === 0}
@@ -71,6 +71,6 @@ export function FitToBeatsControl() {
             ? `Uses the beats of ${beatTrack.name}${beatTrack.bpm ? ` (${beatTrack.bpm} BPM)` : ""}. Clip slides keep their length.`
             : "Detect the beats of a song first."}
       </Hint>
-    </Field>
+    </FieldGroup>
   );
 }

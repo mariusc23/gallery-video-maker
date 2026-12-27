@@ -5,25 +5,28 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f6f6f9" />
+    <meta name="theme-color" content="#ffffff" />
     <script>
+      // Versions before the shared theme switch kept the choice in this key.
       (() => {
-        const stored = localStorage.getItem("color-scheme");
-        const dark =
-          stored === "dark" ||
-          (stored !== "light" &&
-            matchMedia("(prefers-color-scheme: dark)").matches);
-        if (dark) {
-          document.documentElement.classList.add("dark");
-          document
-            .querySelector('meta[name="theme-color"]')
-            .setAttribute("content", "#1b1b21");
+        const old = localStorage.getItem("color-scheme");
+        if (old === null) return;
+        if (old !== "system" && localStorage.getItem("theme") === null) {
+          localStorage.setItem("theme", old);
         }
+        localStorage.removeItem("color-scheme");
       })();
     </script>
     <title>Gallery Video Maker</title>
   </head>
   <body>
+    <script>
+      if (document.documentElement.classList.contains("dark")) {
+        document
+          .querySelector('meta[name="theme-color"]')
+          .setAttribute("content", "#09090b");
+      }
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,7 +1,4 @@
-import { CheckCircle2, FolderOpen, Loader2, XCircle } from "lucide-react";
-import { useEffect, useRef } from "react";
-
-import { Button } from "@/components/ui/button";
+import { Button } from "@mariusc23/react/button";
 import {
   Dialog,
   DialogContent,
@@ -9,8 +6,12 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Progress } from "@/components/ui/progress";
+} from "@mariusc23/react/dialog";
+import { Progress } from "@mariusc23/react/progress";
+import { Spinner } from "@mariusc23/react/spinner";
+import { CheckCircle2, XCircle } from "lucide-react";
+import { useEffect, useRef } from "react";
+
 import { pickProjectToOpen, supportsFilePickers } from "@/project/fileAccess";
 import { PROJECT_FILE_EXTENSION } from "@/project/types";
 import { type ProjectProgress, useProject } from "@/project/useProject";
@@ -76,12 +77,9 @@ export function LoadProjectDialog({
 
   return (
     <Dialog onOpenChange={handleClose} open={open}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FolderOpen className="h-5 w-5" />
-            Open Project
-          </DialogTitle>
+          <DialogTitle>Open project</DialogTitle>
           <DialogDescription>
             Open a previously saved project file
           </DialogDescription>
@@ -145,21 +143,21 @@ function ProjectProgressDisplay({
   return (
     <div className="space-y-4 py-4">
       <div className="flex items-center justify-center">
-        {isActive && <Loader2 className="text-primary h-8 w-8 animate-spin" />}
-        {isSuccess && <CheckCircle2 className="h-8 w-8 text-green-500" />}
-        {isError && <XCircle className="h-8 w-8 text-red-500" />}
+        {isActive && <Spinner aria-hidden className="size-8" />}
+        {isSuccess && <CheckCircle2 className="text-success size-8" />}
+        {isError && <XCircle className="text-destructive size-8" />}
       </div>
 
       <div className="text-center">
         <p className="text-sm font-medium">{statusLabels[progress.status]}</p>
         {progress.error && (
-          <p className="mt-1 text-sm text-red-500">{progress.error}</p>
+          <p className="text-destructive mt-1 text-sm">{progress.error}</p>
         )}
       </div>
 
       {isActive && (
         <>
-          <Progress value={progress.percentage} />
+          <Progress aria-label="Loading progress" value={progress.percentage} />
           <div className="text-muted-foreground text-center text-xs">
             {progress.current} / {progress.total} images
           </div>

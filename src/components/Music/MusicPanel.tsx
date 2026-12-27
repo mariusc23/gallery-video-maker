@@ -1,12 +1,13 @@
-import { LoaderCircle, Music, Plus } from "lucide-react";
+import { Button } from "@mariusc23/react/button";
+import { Music, Plus } from "lucide-react";
 
 import { importFiles } from "@/app/importFiles";
 import { useFilePicker } from "@/app/useFilePicker";
 import { useWorkspace } from "@/app/workspace";
 import { AUDIO_FILE_ACCEPT } from "@/audio/audioFiles";
+import { DropButton } from "@/components/Layout/DropButton";
 import { ImportFailures } from "@/components/Layout/ImportFailures";
 import { Panel, PanelSection } from "@/components/Layout/Panel";
-import { Button } from "@/components/ui/button";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
 import { BeatPulseControl } from "./BeatPulseControl";
@@ -28,12 +29,12 @@ export function MusicPanel() {
     <Panel
       actions={
         <Button
-          disabled={isAdding}
+          loading={isAdding}
           onClick={picker.open}
           size="sm"
           variant="outline"
         >
-          {isAdding ? <LoaderCircle className="animate-spin" /> : <Plus />}
+          <Plus />
           Add
         </Button>
       }
@@ -47,25 +48,15 @@ export function MusicPanel() {
       <ImportFailures />
 
       {audioTracks.length === 0 ? (
-        <button
-          className="border-muted-foreground/25 hover:border-primary/60 hover:bg-primary/5 text-muted-foreground m-3 flex min-h-48 w-[calc(100%-1.5rem)] flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-6 text-center transition-colors"
-          disabled={isAdding}
-          onClick={picker.open}
-          type="button"
-        >
-          {isAdding ? (
-            <LoaderCircle className="size-8 animate-spin" strokeWidth={1.5} />
-          ) : (
-            <Music className="size-8" strokeWidth={1.5} />
-          )}
-          <span className="text-foreground text-sm font-medium">
-            Add a song
-          </span>
-          <span className="text-xs">
-            Songs play under the slideshow. Drop audio files anywhere, or click
-            to choose them.
-          </span>
-        </button>
+        <div className="p-3">
+          <DropButton
+            description="Songs play under the slideshow. Drop audio files anywhere, or click to choose them."
+            icon={<Music />}
+            isBusy={isAdding}
+            onClick={picker.open}
+            title="Add a song"
+          />
+        </div>
       ) : (
         <>
           <PanelSection title="Songs">

@@ -1,3 +1,4 @@
+import { cn } from "@mariusc23/recipes/utils";
 import {
   type KeyboardEvent,
   type PointerEvent,
@@ -14,7 +15,6 @@ import {
   sizeAfterDrag,
   sizeAfterKey,
 } from "@/app/panelSizes";
-import { cn } from "@/lib/utils";
 
 interface ResizeHandleProps {
   label: string;
@@ -124,7 +124,7 @@ export function ResizeHandle({
     >
       <div
         className={cn(
-          "group-hover:bg-primary/50 group-focus-visible:bg-primary group-data-dragging:bg-primary absolute transition-colors",
+          "group-hover:bg-ring/50 group-focus-visible:bg-ring group-data-dragging:bg-ring absolute transition-colors",
           isVertical
             ? "inset-y-0 left-1/2 w-0.5 -translate-x-1/2"
             : "inset-x-0 top-1/2 h-0.5 -translate-y-1/2"

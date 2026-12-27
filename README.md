@@ -39,6 +39,14 @@ The app needs a secure context (`https://` or `localhost`).
 
 Node comes from [mise](https://mise.jdx.dev) (`mise.toml`).
 
+The UI components come from [partake](https://partake.m23.io), whose packages
+are private on GitHub Packages. `npm ci` needs a token with `read:packages` in
+`~/.npmrc`:
+
+```
+//npm.pkg.github.com/:_authToken=<token>
+```
+
 ```bash
 mise install
 mise exec -- npm ci
@@ -64,7 +72,8 @@ renderers and compare the pixels. Install the browser once with
 `mise exec -- npx playwright install chromium`.
 
 CI (`.github/workflows/ci.yml`) runs lint, the format check, the build and
-both test suites on pull requests and on pushes to `main`.
+both test suites on pull requests and on pushes to `main`. It reads the partake
+packages with the repository secret `GH_PACKAGES_TOKEN`.
 
 ## Deployment
 

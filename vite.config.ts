@@ -1,4 +1,5 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
+import { themeScript } from "@mariusc23/recipes/theme-switch";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
@@ -11,10 +12,16 @@ export default defineConfig({
     react(),
     tailwindcss(),
     cloudflare(),
+    {
+      name: "theme-before-paint",
+      transformIndexHtml: () => [
+        { children: themeScript, injectTo: "head", tag: "script" },
+      ],
+    },
     VitePWA({
       includeAssets: ["icon.svg", "apple-touch-icon.png"],
       manifest: {
-        background_color: "#f6f6f9",
+        background_color: "#ffffff",
         description:
           "Make slideshow videos and Final Cut Pro projects from your photos.",
         display: "standalone",
@@ -64,7 +71,7 @@ export default defineConfig({
             url: "/?launch=open",
           },
         ],
-        theme_color: "#f6f6f9",
+        theme_color: "#ffffff",
       },
       registerType: "prompt",
       workbox: {
@@ -74,7 +81,7 @@ export default defineConfig({
           "**/places-*.js",
           "**/vision_wasm_internal-*",
         ],
-        globPatterns: ["**/*.{js,css,html,svg,png}"],
+        globPatterns: ["**/*.{js,css,html,svg,png}", "**/*-latin-wght-*.woff2"],
         navigateFallbackDenylist: [/^\/cdn-cgi\//],
         runtimeCaching: [
           {

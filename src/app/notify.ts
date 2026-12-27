@@ -3,7 +3,7 @@ import { lastChange, undoChange } from "@/store/history";
 
 // The Undo button undoes only the change that the toast is about. After a
 // newer change, it would undo that one instead.
-export function notifyChange(message: string): number {
+export function notifyChange(message: string): string {
   const change = lastChange();
   if (!change) return showToast(message);
   return showToast(message, {

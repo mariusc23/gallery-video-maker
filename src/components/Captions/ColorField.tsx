@@ -1,6 +1,7 @@
+import { Label } from "@mariusc23/react/label";
+import { input } from "@mariusc23/recipes/input";
+import { cn } from "@mariusc23/recipes/utils";
 import { useId } from "react";
-
-import { Label } from "@/components/ui/label";
 
 interface ColorFieldProps {
   children?: React.ReactNode;
@@ -18,13 +19,11 @@ export function ColorField({
   const id = useId();
   return (
     <div className="flex items-center justify-between gap-2">
-      <Label className="text-xs" htmlFor={id}>
-        {label}
-      </Label>
+      <Label htmlFor={id}>{label}</Label>
       <div className="flex items-center gap-2">
         {children}
         <input
-          className="border-input h-7 w-10 cursor-pointer rounded-md border bg-transparent p-0.5"
+          className={cn(input, "h-7 w-10 cursor-pointer p-0.5")}
           id={id}
           onChange={(e) => onChange(e.target.value)}
           type="color"

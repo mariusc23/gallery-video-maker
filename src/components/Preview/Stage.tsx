@@ -1,3 +1,13 @@
+import { Button } from "@mariusc23/react/button";
+import { IconButton } from "@mariusc23/react/icon-button";
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@mariusc23/react/item";
+import { Kbd } from "@mariusc23/react/kbd";
 import {
   FolderOpen,
   GalleryHorizontalEnd,
@@ -14,9 +24,9 @@ import { importFiles, MEDIA_FILE_ACCEPT } from "@/app/importFiles";
 import { MOD_KEY } from "@/app/keys";
 import { useFilePicker } from "@/app/useFilePicker";
 import { openPanel, setMediaSelection } from "@/app/workspace";
+import { DropButton } from "@/components/Layout/DropButton";
 import { AspectRatioPicker } from "@/components/Project/AspectRatioPicker";
 import { RecentProjectsList } from "@/components/Project/RecentProjectsList";
-import { Button } from "@/components/ui/button";
 import { supportsFilePickers } from "@/project/fileAccess";
 import { useRecentProjects } from "@/project/recentProjects";
 import { useGalleryStore } from "@/store/useGalleryStore";
@@ -48,21 +58,19 @@ export function Stage({
   const isPlayerReady = usePlayerStatus((state) => state.isReady);
 
   return (
-    <div className="bg-stage flex min-h-0 min-w-80 flex-1 flex-col">
+    <div className="bg-muted flex min-h-0 min-w-80 flex-1 flex-col [anchor-name:--stage]">
       <div className="flex h-11 shrink-0 items-center gap-2 px-3">
-        <AspectRatioPicker className="hover:bg-accent h-7 border-transparent bg-transparent text-xs shadow-none dark:bg-transparent" />
+        <AspectRatioPicker />
         {slideCount > 0 && (
-          <Button
-            aria-label="Full screen"
+          <IconButton
             className="ml-auto"
             disabled={!isPlayerReady}
+            label="Full screen"
             onClick={enterFullscreen}
-            size="icon-sm"
-            title="Full screen (double-click the video)"
-            variant="ghost"
+            tooltip="Full screen (double-click the video)"
           >
             <Maximize />
-          </Button>
+          </IconButton>
         )}
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto px-6 pb-6">
@@ -135,27 +143,26 @@ function StartCard({
   title: string;
 }) {
   return (
-    <button
-      className="group bg-panel hover:border-primary/60 focus-visible:ring-ring/50 flex flex-col items-start gap-3 rounded-xl border p-4 text-left shadow-sm transition-all outline-none hover:shadow-md focus-visible:ring-2"
-      onClick={onClick}
-      type="button"
+    <Item
+      className="bg-card items-start text-left"
+      render={<button onClick={onClick} type="button" />}
+      variant="outline"
     >
-      <span
+      <ItemMedia
         className={
-          primary
-            ? "from-primary flex size-9 items-center justify-center rounded-lg bg-linear-to-br to-fuchsia-500 text-white"
-            : "bg-muted text-foreground flex size-9 items-center justify-center rounded-lg"
+          primary ? "bg-primary text-primary-foreground border-transparent" : ""
         }
+        variant="icon"
       >
-        <Icon className="size-4.5" />
-      </span>
-      <span>
-        <span className="block text-sm font-semibold">{title}</span>
-        <span className="text-muted-foreground mt-1 block text-xs leading-relaxed">
+        <Icon />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{title}</ItemTitle>
+        <ItemDescription className="line-clamp-none text-pretty">
           {description}
-        </span>
-      </span>
-    </button>
+        </ItemDescription>
+      </ItemContent>
+    </Item>
   );
 }
 
@@ -176,7 +183,7 @@ function Welcome({
   return (
     <div className="w-full max-w-lg py-6 text-center">
       {picker.input}
-      <div className="from-primary mx-auto flex size-12 items-center justify-center rounded-2xl bg-linear-to-br to-fuchsia-500 text-white shadow-lg">
+      <div className="bg-primary text-primary-foreground mx-auto flex size-12 items-center justify-center rounded-xl">
         <GalleryHorizontalEnd className="size-6" />
       </div>
       <h1 className="mt-5 text-2xl font-semibold tracking-tight">
@@ -187,28 +194,24 @@ function Welcome({
         every slide yourself.
       </p>
 
-      <button
-        className="bg-panel/60 border-muted-foreground/25 hover:border-primary/60 hover:bg-primary/5 focus-visible:ring-ring/50 mt-7 flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed px-6 py-10 transition-colors outline-none focus-visible:ring-2"
+      <DropButton
+        className="mt-7 py-10"
+        description="or click to choose files · music can go in too"
+        icon={<Upload />}
         onClick={picker.open}
-        type="button"
-      >
-        <Upload className="text-muted-foreground size-7" strokeWidth={1.5} />
-        <span className="text-sm font-medium">Drop photos and videos here</span>
-        <span className="text-muted-foreground text-xs">
-          or click to choose files · music can go in too
-        </span>
-      </button>
+        title="Drop photos and videos here"
+      />
 
       <div className="text-muted-foreground mt-5 flex items-center justify-center gap-2 text-sm">
         <Button onClick={onOpenProject} size="sm" variant="ghost">
           <FolderOpen />
           Open a project
-          <span className="text-muted-foreground text-xs">{MOD_KEY}O</span>
+          <Kbd>{MOD_KEY}O</Kbd>
         </Button>
       </div>
 
       {hasRecents && (
-        <div className="bg-panel mt-4 rounded-xl border p-2 shadow-sm">
+        <div className="bg-card mt-4 rounded-lg border p-2">
           <RecentProjectsList onOpen={onOpenRecent} />
         </div>
       )}

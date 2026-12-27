@@ -1,3 +1,15 @@
+import { Button } from "@mariusc23/react/button";
+import {
+  Menu,
+  MenuContent,
+  MenuGroup,
+  MenuItem,
+  MenuLabel,
+  MenuSeparator,
+  MenuShortcut,
+  MenuTrigger,
+} from "@mariusc23/react/menu";
+import { Spinner } from "@mariusc23/react/spinner";
 import {
   Check,
   ChevronDown,
@@ -5,7 +17,6 @@ import {
   FilePlus,
   FileVideo,
   FolderOpen,
-  LoaderCircle,
   Save,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -13,15 +24,6 @@ import { useEffect, useState } from "react";
 import type { OpenedProjectFile } from "@/components/Project/LoadProjectDialog";
 
 import { MOD_KEY, SHIFT_KEY } from "@/app/keys";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { documentDisplayName, useDocumentStore } from "@/project/documentStore";
 import { supportsFilePickers } from "@/project/fileAccess";
 import { openRecentProject, useRecentProjects } from "@/project/recentProjects";
@@ -60,16 +62,16 @@ export function FileMenu({
 
   return (
     <div className="flex min-w-0 items-center gap-2">
-      {/* Items open dialogs. A modal menu locks pointer events on the body,
-          and a dialog that opens while the lock is on keeps it after it
-          closes. */}
-      <DropdownMenu
-        modal={false}
-        onOpenChange={(open) => open && setOpenError(null)}
-      >
-        <DropdownMenuTrigger
-          className="hover:bg-accent data-[state=open]:bg-accent focus-visible:ring-ring/50 flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium outline-none focus-visible:ring-2"
-          title="Project menu"
+      <Menu onOpenChange={(open) => open && setOpenError(null)}>
+        <MenuTrigger
+          render={
+            <Button
+              className="aria-expanded:bg-accent min-w-0 shrink px-2"
+              size="sm"
+              title="Project menu"
+              variant="ghost"
+            />
+          }
         >
           <span className="truncate">{documentDisplayName(fileName)}</span>
           {hasDocument && isDirty && (
@@ -80,79 +82,81 @@ export function FileMenu({
             />
           )}
           <ChevronDown className="text-muted-foreground size-3.5 shrink-0" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-64">
-          <DropdownMenuItem disabled={!hasDocument} onSelect={onNew}>
+        </MenuTrigger>
+        <MenuContent className="w-72">
+          <MenuItem disabled={!hasDocument} onClick={onNew}>
             <FilePlus />
             New project
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onOpen}>
+          </MenuItem>
+          <MenuItem onClick={onOpen}>
             <FolderOpen />
             Open…
-            <DropdownMenuShortcut>{MOD_KEY}O</DropdownMenuShortcut>
-          </DropdownMenuItem>
-          <DropdownMenuItem
+            <MenuShortcut>{MOD_KEY}O</MenuShortcut>
+          </MenuItem>
+          <MenuItem
             disabled={!canSave}
-            onSelect={() => onSave({ saveAs: false })}
+            onClick={() => onSave({ saveAs: false })}
           >
             <Save />
             Save
-            <DropdownMenuShortcut>{MOD_KEY}S</DropdownMenuShortcut>
-          </DropdownMenuItem>
-          <DropdownMenuItem
+            <MenuShortcut>{MOD_KEY}S</MenuShortcut>
+          </MenuItem>
+          <MenuItem
             disabled={!canSave}
-            onSelect={() => onSave({ saveAs: true })}
+            onClick={() => onSave({ saveAs: true })}
           >
             <span className="size-4" />
             Save as…
-            <DropdownMenuShortcut>
+            <MenuShortcut>
               {SHIFT_KEY}
               {MOD_KEY}S
-            </DropdownMenuShortcut>
-          </DropdownMenuItem>
+            </MenuShortcut>
+          </MenuItem>
           {shownRecents.length > 0 && (
             <>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel>Recent projects</DropdownMenuLabel>
-              {shownRecents.map((entry) => (
-                <DropdownMenuItem
-                  key={entry.id}
-                  onSelect={() => {
-                    openRecentProject(entry).then(onOpenRecent, (error) =>
-                      setOpenError(
-                        error instanceof Error
-                          ? error.message
-                          : "Could not open the file"
-                      )
-                    );
-                  }}
-                >
-                  <FileVideo />
-                  <span className="min-w-0 flex-1 truncate">
-                    {documentDisplayName(entry.name)}
-                  </span>
-                  <span className="text-muted-foreground shrink-0 text-xs">
-                    {formatOpenedAt(entry.openedAt)}
-                  </span>
-                </DropdownMenuItem>
-              ))}
+              <MenuSeparator />
+              <MenuGroup>
+                <MenuLabel>Recent projects</MenuLabel>
+                {shownRecents.map((entry) => (
+                  <MenuItem
+                    key={entry.id}
+                    onClick={() => {
+                      openRecentProject(entry).then(onOpenRecent, (error) =>
+                        setOpenError(
+                          error instanceof Error
+                            ? error.message
+                            : "Could not open the file"
+                        )
+                      );
+                    }}
+                  >
+                    <FileVideo />
+                    <span className="min-w-0 flex-1 truncate">
+                      {documentDisplayName(entry.name)}
+                    </span>
+                    <span className="text-muted-foreground shrink-0 text-xs">
+                      {formatOpenedAt(entry.openedAt)}
+                    </span>
+                  </MenuItem>
+                ))}
+              </MenuGroup>
             </>
           )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+        </MenuContent>
+      </Menu>
 
       {saveStatus.state === "saving" && (
         <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
-          <LoaderCircle className="size-3.5 animate-spin" />
+          <Spinner aria-hidden className="size-3.5" />
           Saving {saveStatus.percentage}%
         </span>
       )}
       {justSaved && saveStatus.state === "idle" && (
         <span
-          className="text-muted-foreground animate-in fade-in flex items-center gap-1 text-xs"
+          className="text-muted-foreground flex items-center gap-1 text-xs"
           role="status"
         >
-          <Check className="size-3.5 text-emerald-500" />
+          <Check className="text-success size-3.5" />
           Saved
         </span>
       )}

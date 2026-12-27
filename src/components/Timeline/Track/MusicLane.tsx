@@ -1,5 +1,6 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 
+import { cn } from "@mariusc23/recipes/utils";
 import { Music } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 
@@ -8,7 +9,6 @@ import type { AudioTrack } from "@/types";
 import { openPanel } from "@/app/workspace";
 import { timelineBeats } from "@/audio/beats";
 import { draggedTrack, type TrackDragMode } from "@/audio/trackDrag";
-import { cn } from "@/lib/utils";
 import { beginPointerGesture, recordChange } from "@/store/history";
 import { useGalleryStore } from "@/store/useGalleryStore";
 
@@ -87,7 +87,7 @@ export const MusicLane = memo(function MusicLane({
     <div className="relative border-t" style={{ height }}>
       <div
         aria-label={`${track.name}. Drag to move, click to edit.`}
-        className="absolute top-1 bottom-1 cursor-grab overflow-hidden rounded-sm border border-emerald-600/50 bg-emerald-500/15 outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 active:cursor-grabbing"
+        className="border-chart-3/50 bg-chart-3/15 focus-visible:ring-ring/40 absolute top-1 bottom-1 cursor-grab overflow-hidden rounded-sm border outline-none focus-visible:ring-3 active:cursor-grabbing"
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
@@ -110,15 +110,15 @@ export const MusicLane = memo(function MusicLane({
             width={width}
           >
             <path
-              className="stroke-emerald-700/60"
+              className="stroke-chart-3/60"
               d={beatPath}
               strokeWidth={1}
               vectorEffect="non-scaling-stroke"
             />
           </svg>
         )}
-        <span className="pointer-events-none absolute top-0.5 left-2 flex max-w-full items-center gap-1 truncate text-[10px] text-emerald-900 dark:text-emerald-100">
-          <Music className="h-2.5 w-2.5 shrink-0" />
+        <span className="text-foreground pointer-events-none absolute top-0.5 left-2 flex max-w-full items-center gap-1 truncate text-[10px]">
+          <Music className="size-2.5 shrink-0" />
           {track.name}
         </span>
         <TrimHandle
@@ -155,7 +155,7 @@ function TrimHandle({
     <div
       aria-label={label}
       className={cn(
-        "absolute top-0 bottom-0 z-10 w-1.5 cursor-ew-resize hover:bg-emerald-600/70",
+        "hover:bg-chart-3/70 absolute top-0 bottom-0 z-10 w-1.5 cursor-ew-resize",
         side === "start" ? "left-0" : "right-0"
       )}
       onPointerDown={onPointerDown}

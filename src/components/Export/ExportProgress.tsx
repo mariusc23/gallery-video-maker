@@ -1,12 +1,12 @@
-import { CheckCircle2, Loader2, XCircle } from "lucide-react";
+import { Button } from "@mariusc23/react/button";
+import { Progress } from "@mariusc23/react/progress";
+import { Spinner } from "@mariusc23/react/spinner";
+import { CheckCircle2, XCircle } from "lucide-react";
 
 import type {
   ExportFormat,
   ExportProgress as ExportProgressType,
 } from "@/export/types";
-
-import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 
 interface ExportProgressProps {
   format: ExportFormat;
@@ -47,23 +47,23 @@ export function ExportProgress({
   return (
     <div className="space-y-4 py-4">
       <div className="flex items-center justify-center">
-        {isActive && <Loader2 className="text-primary h-8 w-8 animate-spin" />}
-        {isComplete && <CheckCircle2 className="h-8 w-8 text-green-500" />}
+        {isActive && <Spinner aria-hidden className="size-8" />}
+        {isComplete && <CheckCircle2 className="text-success size-8" />}
         {(isError || isCancelled) && (
-          <XCircle className="h-8 w-8 text-red-500" />
+          <XCircle className="text-destructive size-8" />
         )}
       </div>
 
       <div className="text-center">
         <p className="text-sm font-medium">{statusLabels[progress.status]}</p>
         {progress.error && (
-          <p className="mt-1 text-sm text-red-500">{progress.error}</p>
+          <p className="text-destructive mt-1 text-sm">{progress.error}</p>
         )}
       </div>
 
       {isActive && (
         <>
-          <Progress value={progress.percentage} />
+          <Progress aria-label="Export progress" value={progress.percentage} />
 
           <div className="text-muted-foreground flex justify-between text-xs">
             <span>

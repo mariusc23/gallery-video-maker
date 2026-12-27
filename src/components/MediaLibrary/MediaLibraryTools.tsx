@@ -1,8 +1,8 @@
+import { Button } from "@mariusc23/react/button";
 import { CalendarDays, CopyCheck } from "lucide-react";
 import { useState } from "react";
 
 import { setMediaSelection, useWorkspace } from "@/app/workspace";
-import { Button } from "@/components/ui/button";
 
 import { AnalyzePhotosNotice } from "./AnalyzePhotosNotice";
 import { ArrangeByDateDialog } from "./ArrangeByDateDialog";
