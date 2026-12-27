@@ -7,6 +7,8 @@ export default defineConfig({
   // copy of React.
   optimizeDeps: {
     entries: ["src/**/*.browser.test.{ts,tsx}"],
+    // Only a worker imports it, and Vite does not scan workers.
+    include: ["libheif-js/libheif-wasm/libheif-bundle.mjs"],
   },
   plugins: [react()],
   resolve: {
